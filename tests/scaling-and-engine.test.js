@@ -1,0 +1,398 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import WebSocket from 'ws';
+import { computeWaveDifficulty, buildScalingTable, MAX_PLAYERS } from '../server/scaling.js';
+import { RoomManager } from '../server/roomManager.js';
+import { CELL_W, CELL_H } from '../server/gameEngine.js';
+import { createAppServer } from '../server/index.js';
+
+test('Dynamic scaling engine covers 1 to 10 devices monotonically with safe caps', () => {
+  const table = buildScalingTable(1);
+  assert.equal(table.length, MAX_PLAYERS);
+  assert.equal(table[0].tier.id, 'solo');
+  assert.equal(table[0].spyChance, 0);
+  assert.equal(table[1].tier.id, 'duo-trio');
+  assert.ok(table[1].spyChance > 0);
+  assert.equal(table[3].tier.id, 'squad');
+  assert.equal(table[5].tier.id, 'platoon');
+  assert.equal(table[9].tier.id, 'armada');
+
+  for (let i = 1; i < table.length; i += 1) {
+    assert.ok(table[i].teamMaxHp > table[i - 1].teamMaxHp, 'teamMaxHp grows with players');
+    assert.ok(table[i].hpMult > table[i - 1].hpMult, 'enemy hpMult grows with players');
+    assert.ok(table[i].enemyCount >= table[i - 1].enemyCount, 'enemy count grows with players');
+    assert.ok(table[i].speedMult <= 1.65, 'speed stays bounded for Wi-Fi fairness');
+    assert.ok(table[i].spawnIntervalMs >= 320, 'spawn interval respects safe floor');
+  }
+
+  // Boss wave cadence: every 4 waves for 4+ players, every 5 waves for 1-3 players
+  assert.equal(computeWaveDifficulty(2, 5).isBossWave, true);
+  assert.equal(computeWaveDifficulty(2, 4).isBossWave, false);
+  assert.equal(computeWaveDifficulty(6, 4).isBossWave, true);
+  assert.ok(computeWaveDifficulty(10, 4).bossHp > computeWaveDifficulty(4, 4).bossHp);
+});
+
+test('RoomManager enforces 10-player cap and computes strip & facing-row viewports', () => {
+  const rm = new RoomManager();
+  const { room, player: host } = rm.createRoom({ layout: 'facing', hostName: 'P1' });
+
+  for (let i = 2; i <= 10; i += 1) {
+    const res = rm.addPlayer(room.code, { name: `P${i}` });
+    assert.ok(res.player, `Player ${i} should join`);
+  }
+  const eleventh = rm.addPlayer(room.code, { name: 'P11' });
+  assert.ok(eleventh.error, '11th player must be rejected');
+
+  const metrics = room.engine.getLayoutMetrics();
+  assert.equal(metrics.layout, 'facing');
+  assert.equal(metrics.cols, 5);
+  assert.equal(metrics.rows, 2);
+  assert.equal(metrics.worldW, 5 * CELL_W);
+  assert.equal(metrics.worldH, 2 * CELL_H);
+
+  // Switch to strip layout -> 1x10
+  rm.setLayout(room.code, host.id, 'strip');
+  const stripMetrics = room.engine.getLayoutMetrics();
+  assert.equal(stripMetrics.layout, 'strip');
+  assert.equal(stripMetrics.cols, 10);
+  assert.equal(stripMetrics.worldW, 10 * CELL_W);
+});
+
+test('Cross-screen bullet traversal emits portal event and enforces color-locked Spy rules', () => {
+  const rm = new RoomManager();
+  const { room, player: p1 } = rm.createRoom({ layout: 'strip', hostName: 'P1', shipId: 'square' });
+  const { player: p2 } = rm.addPlayer(room.code, { name: 'P2', shipId: 'triangle' });
+
+  rm.startMatch(room.code, p1.id);
+  const engine = room.engine;
+  engine.waveEnemiesRemainingToSpawn = 0;
+  engine.enemies = [];
+
+  // Place a Spy locked to Player 1 inside Player 2's screen!
+  engine.enemies.push({
+    id: 999,
+    kind: 'spy',
+    x: CELL_W + 120,
+    y: 260,
+    vx: 0,
+    vy: 0,
+    dirY: 1,
+    radius: 22,
+    hp: 30,
+    maxHp: 30,
+    color: p1.color.hex,
+    spyOwnerId: p1.id,
+    spyColor: p1.color.hex,
+    scoreValue: 250,
+    shootTimer: 999,
+    wobblePhase: 0,
+    hitFlash: 0,
+  });
+
+  // Player 2 (wrong color) shoots it -> deflected, HP untouched
+  engine.bullets.push({
+    id: 1,
+    ownerId: p2.id,
+    ownerSlot: p2.slot,
+    color: p2.color.hex,
+    x: CELL_W + 120,
+    y: 280,
+    vx: 0,
+    vy: -600,
+    radius: 6,
+    damage: 40,
+    pierce: 1,
+    splashRadius: 0,
+    charged: false,
+    healsCoreOnKill: 0,
+    originCol: p2.col,
+    originRow: p2.row,
+    crossedScreen: false,
+    hitIds: new Set(),
+    ttl: 2,
+  });
+
+  engine.step(1 / 60);
+  const evs1 = engine.drainEvents();
+  assert.ok(evs1.some((e) => e.kind === 'spy_deflect'), 'Wrong-color bullet must deflect');
+  assert.equal(engine.enemies.length, 1, 'Spy survives wrong-color hit');
+
+  // Player 1 shoots diagonally from Screen 1 across x=CELL_W into Screen 2 -> portal + kill!
+  engine.bullets.push({
+    id: 2,
+    ownerId: p1.id,
+    ownerSlot: p1.slot,
+    color: p1.color.hex,
+    x: CELL_W - 10,
+    y: 260,
+    vx: 720,
+    vy: 0,
+    radius: 6,
+    damage: 40,
+    pierce: 1,
+    splashRadius: 0,
+    charged: false,
+    healsCoreOnKill: 0,
+    originCol: p1.col,
+    originRow: p1.row,
+    crossedScreen: false,
+    hitIds: new Set(),
+    ttl: 2,
+  });
+
+  let sawPortal = false;
+  for (let i = 0; i < 20; i += 1) {
+    engine.step(1 / 60);
+    const evs = engine.drainEvents();
+    if (evs.some((e) => e.kind === 'portal')) sawPortal = true;
+  }
+
+  assert.equal(sawPortal, true, 'Crossing phone screen border must emit portal event');
+  assert.equal(engine.enemies.length, 0, 'Matching-color player destroys cross-screen Spy');
+  assert.equal(engine.spyKills, 1);
+  assert.equal(engine.crossScreenKills, 1);
+});
+
+test('Live mid-match disconnect recalibrates difficulty and unlocks orphaned Spies', () => {
+  const rm = new RoomManager();
+  const { room, player: p1 } = rm.createRoom({ layout: 'strip', hostName: 'P1' });
+  const { player: p2 } = rm.addPlayer(room.code, { name: 'P2' });
+  const { player: p3 } = rm.addPlayer(room.code, { name: 'P3' });
+  const { player: p4 } = rm.addPlayer(room.code, { name: 'P4' });
+
+  rm.startMatch(room.code, p1.id);
+  assert.equal(room.engine.difficulty.playerCount, 4);
+  assert.equal(room.engine.difficulty.tier.id, 'squad');
+
+  // Add a Spy owned by P4
+  room.engine.enemies.push({
+    id: 500,
+    kind: 'spy',
+    x: 200,
+    y: 200,
+    vx: 0,
+    vy: 0,
+    dirY: 1,
+    radius: 20,
+    hp: 30,
+    maxHp: 30,
+    color: p4.color.hex,
+    spyOwnerId: p4.id,
+    spyColor: p4.color.hex,
+    scoreValue: 250,
+    shootTimer: 999,
+    wobblePhase: 0,
+    hitFlash: 0,
+  });
+
+  // P4 disconnects mid-wave
+  rm.removePlayer(room.code, p4.id);
+  assert.equal(room.engine.difficulty.playerCount, 3);
+  assert.equal(room.engine.difficulty.tier.id, 'duo-trio');
+  assert.equal(room.engine.enemies[0].spyOwnerId, null, 'Orphaned Spy must unlock when owner leaves');
+});
+
+test('HTTP APIs and WebSocket multiplayer lifecycle work end-to-end', async () => {
+  const { server } = createAppServer({ port: 0, host: '127.0.0.1' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const netResp = await fetch(`${baseUrl}/api/network-info`);
+    assert.equal(netResp.status, 200);
+    const netData = await netResp.json();
+    assert.equal(netData.maxPlayers, 10);
+
+    const qrResp = await fetch(`${baseUrl}/api/qr?url=http://192.168.1.10:3000/?room=TEST`);
+    assert.equal(qrResp.status, 200);
+    const svg = await qrResp.text();
+    assert.ok(svg.includes('<svg'), 'QR endpoint returns SVG');
+
+    const scaleResp = await fetch(`${baseUrl}/api/scaling?wave=4`);
+    const scaleData = await scaleResp.json();
+    assert.equal(scaleData.table.length, 10);
+
+    // Connect 2 real WebSocket clients
+    const ws1 = new WebSocket(`ws://127.0.0.1:${port}`);
+    const ws2 = new WebSocket(`ws://127.0.0.1:${port}`);
+
+    await Promise.all([
+      new Promise((r) => ws1.once('open', r)),
+      new Promise((r) => ws2.once('open', r)),
+    ]);
+
+    const code = await new Promise((resolve) => {
+      ws1.on('message', (raw) => {
+        const m = JSON.parse(String(raw));
+        if (m.type === 'joined') resolve(m.code);
+      });
+      ws1.send(JSON.stringify({ type: 'create_room', name: 'HostPhone', layout: 'facing' }));
+    });
+
+    const joinedP2 = await new Promise((resolve) => {
+      ws2.on('message', (raw) => {
+        const m = JSON.parse(String(raw));
+        if (m.type === 'joined') resolve(m);
+      });
+      ws2.send(JSON.stringify({ type: 'join_room', code, name: 'Phone2' }));
+    });
+    assert.equal(joinedP2.code, code);
+
+    // Start match and confirm live state snapshot arrives on Phone 2
+    const stateSnap = await new Promise((resolve) => {
+      ws2.on('message', (raw) => {
+        const m = JSON.parse(String(raw));
+        if (m.type === 'state') resolve(m);
+      });
+      ws1.send(JSON.stringify({ type: 'start_match' }));
+    });
+
+    assert.equal(stateSnap.state, 'playing');
+    assert.equal(stateSnap.players.length, 2);
+    assert.equal(stateSnap.metrics.layout, 'facing');
+    assert.equal(stateSnap.difficulty.tierId, 'duo-trio');
+
+    ws1.close();
+    ws2.close();
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('Audit regression fixes: charge fallback, odd facing spawn, deferred shards, boss reassign, NaN guard', () => {
+  const rm = new RoomManager();
+  const { room, player: p1 } = rm.createRoom({ layout: 'facing', hostName: 'P1', shipId: 'circle' });
+  const { player: p2 } = rm.addPlayer(room.code, { name: 'P2', shipId: 'kite' });
+  const { player: p3 } = rm.addPlayer(room.code, { name: 'P3', shipId: 'square' });
+  rm.startMatch(room.code, p1.id);
+  const engine = room.engine;
+
+  // 1. NaN input guard
+  rm.handleInput(room.code, p1.id, { targetX: Number.NaN, targetY: Infinity, aimAngle: Number.NaN });
+  engine.step(1 / 60);
+  assert.ok(Number.isFinite(p1.x) && Number.isFinite(p1.y), 'Player coords remain finite on NaN input');
+
+  // 2. Odd player count in facing layout (3 players): col=1 only has row=1 occupied, never dirY=-1
+  engine.enemies = [];
+  const metrics = engine.getLayoutMetrics();
+  for (let i = 0; i < 60; i += 1) {
+    engine.spawnRegularEnemy(metrics, engine.getActivePlayers());
+  }
+  const badSpawns = engine.enemies.filter((e) => Math.floor(e.x / CELL_W) === 1 && e.dirY === -1);
+  assert.equal(badSpawns.length, 0, 'Must never spawn enemies heading into empty top-right facing slot');
+
+  // 3. Charge shot ammo fallback when 1.0 <= ammo < 2.2
+  engine.bullets = [];
+  p1.ammo = 1.8;
+  p1.fireTimer = 0;
+  p1.chargeTime = 0.6;
+  p1.input.charging = false;
+  p1.input.releaseCharge = true;
+  engine.updatePlayer(p1, 1 / 60, metrics);
+  assert.equal(engine.bullets.length, 1, 'Low-ammo charge release falls back to normal shot instead of fizzling');
+
+  // 4. Deferred splitter shards survive parent splash explosion
+  engine.enemies = [
+    {
+      id: 777,
+      kind: 'splitter',
+      x: 200,
+      y: 300,
+      vx: 0,
+      vy: 0,
+      dirY: 1,
+      radius: 22,
+      hp: 10,
+      maxHp: 44,
+      color: '#FF7A00',
+      spyOwnerId: null,
+      spyColor: null,
+      scoreValue: 160,
+      shootTimer: 999,
+      wobblePhase: 0,
+      hitFlash: 0,
+    },
+  ];
+  engine.bullets = [
+    {
+      id: 778,
+      ownerId: p1.id,
+      ownerSlot: p1.slot,
+      color: p1.color.hex,
+      x: 200,
+      y: 320,
+      vx: 0,
+      vy: -2400, // very fast to also verify segment-to-circle collision (no tunneling)
+      radius: 5,
+      damage: 50,
+      pierce: 1,
+      splashRadius: 60,
+      charged: true,
+      healsCoreOnKill: 0,
+      originCol: 0,
+      originRow: 1,
+      crossedScreen: false,
+      hitIds: new Set(),
+      ttl: 2,
+    },
+  ];
+  engine.updateBullets(1 / 60, metrics, engine.getActivePlayers());
+  const shards = engine.enemies.filter((e) => e.kind === 'shard' && e.hp > 0);
+  assert.equal(shards.length, 2, 'Both splitter shards survive same-tick parent splash');
+
+  // 5. Boss color owner disconnect reassigns immediately
+  engine.enemies = [];
+  engine.spawnBoss(metrics, engine.getActivePlayers());
+  const boss = engine.enemies[0];
+  boss.bossColorOwnerId = p3.id;
+  rm.removePlayer(room.code, p3.id);
+  assert.notEqual(boss.bossColorOwnerId, p3.id, 'Boss color owner must reassign when owner disconnects');
+});
+
+test('HTTP fallback transport (/api/send, /api/poll, /api/disconnect) runs full multiplayer match without WebSockets', async () => {
+  const { server } = createAppServer({ port: 0, host: '127.0.0.1' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  const sendHttp = async (cid, msg) => {
+    const r = await fetch(`${baseUrl}/api/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cid, msg }),
+    });
+    assert.equal(r.status, 200);
+    return r.json();
+  };
+
+  try {
+    const c1 = await sendHttp('http_p1', { type: 'create_room', name: 'P1', layout: 'strip' });
+    const joined = c1.messages.find((m) => m.type === 'joined');
+    assert.ok(joined?.code, 'HTTP client 1 creates room');
+
+    const c2 = await sendHttp('http_p2', { type: 'join_room', code: joined.code, name: 'P2' });
+    assert.ok(c2.messages.some((m) => m.type === 'joined' && m.code === joined.code));
+
+    await sendHttp('http_p1', { type: 'start_match' });
+    await new Promise((r) => setTimeout(r, 80));
+
+    const poll2 = await (await fetch(`${baseUrl}/api/poll?cid=http_p2`)).json();
+    const stateMsg = poll2.messages.find((m) => m.type === 'state');
+    assert.ok(stateMsg, 'HTTP client 2 receives live 60Hz game state via /api/poll');
+    assert.equal(stateMsg.players.length, 2);
+
+    await fetch(`${baseUrl}/api/disconnect`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cid: 'http_p2' }),
+    });
+    const poll1 = await (await fetch(`${baseUrl}/api/poll?cid=http_p1`)).json();
+    const lobbyUpdate = poll1.messages.find((m) => m.type === 'lobby');
+    assert.equal(lobbyUpdate?.players.length, 1, 'Disconnect cleanly removes HTTP player');
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DUAL SQUAD — Giả Lập 2–10 Điện Thoại Qua Wi-Fi</title>
+    <meta
+      name="description"
+      content="Trình giả lập nhiều điện thoại chơi DUAL Squad cùng lúc để kiểm thử bố cục màn hình và hệ thống độ khó động 2–10 máy."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@600;700;800&family=Press+Start+2P&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%233B081B'/%3E%3Crect x='7' y='2' width='2' height='10' fill='%2300F0FF'/%3E%3Crect x='5' y='5' width='6' height='6' fill='%2300F0FF'/%3E%3Crect x='3' y='8' width='10' height='3' fill='%23FF006E'/%3E%3Crect x='7' y='5' width='2' height='3' fill='%23FFFDF5'/%3E%3Crect x='7' y='12' width='2' height='2' fill='%23FFE600'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <header class="sim-toolbar">
+      <div class="brand-mark">
+        <a href="/" class="btn btn-ghost btn-sm">← Trang chính</a>
+        <div>
+          <h1 class="brand-title" style="font-size: 1.15rem">MULTI-PHONE SIMULATOR</h1>
+          <p class="brand-sub" style="margin: 2px 0 0">
+            Mỗi khung mở 1 kết nối WebSocket thật — kiểm thử đạn bay xuyên màn hình &amp; độ khó 2–10 máy
+          </p>
+        </div>
+      </div>
+
+      <div class="sim-controls">
+        <label class="field-label" for="simCountSelect">Số máy:</label>
+        <select id="simCountSelect" class="input" style="width: auto; padding: 7px 10px">
+          <option value="2">2 máy (DUO)</option>
+          <option value="3">3 máy (TRIO)</option>
+          <option value="4" selected>4 máy (SQUAD)</option>
+          <option value="6">6 máy (PLATOON)</option>
+          <option value="8">8 máy (ARMADA)</option>
+          <option value="10">10 máy (MAX ARMADA)</option>
+        </select>
+
+        <select id="simLayoutSelect" class="input" style="width: auto; padding: 7px 10px">
+          <option value="strip">1 Hàng Ngang (1 × N)</option>
+          <option value="facing">2 Hàng Đối Diện (2 × K)</option>
+        </select>
+
+        <label class="hud-pill" style="cursor: pointer">
+          <input id="simAutoBot" type="checkbox" checked />
+          <span>Máy phụ tự động bắn (Bot)</span>
+        </label>
+
+        <button type="button" id="simLaunchBtn" class="btn btn-primary btn-sm">
+          KHỞI TẠO PHÒNG
+        </button>
+        <button type="button" id="simStartMatchBtn" class="btn btn-accent btn-sm" disabled>
+          BẮT ĐẦU TRẬN
+        </button>
+        <span id="simRoomBadge" class="tier-tag">CHƯA TẠO</span>
+      </div>
+    </header>
+
+    <div style="padding: 0 16px">
+      <div id="simStatus" class="init-status sim-status" role="status" aria-live="polite">
+        <div class="init-status-head">
+          <span id="simStatusText">Đang chuẩn bị khởi tạo phòng giả lập...</span>
+          <span id="simStatusPct">0%</span>
+        </div>
+        <div class="init-progress-track">
+          <div id="simStatusBar" class="init-progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <main id="simStage" class="sim-stage"></main>
+
+    <script type="module" src="/js/sim.js"></script>
+  </body>
+</html>

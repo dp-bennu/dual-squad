@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>DUAL SQUAD — Arcade Tổ Đội 1–10 Điện Thoại Qua Wi-Fi</title>
+    <meta
+      name="description"
+      content="Trò chơi bắn tàu arcade phối hợp tổ đội trên nhiều điện thoại qua mạng Wi-Fi LAN (tối đa 10 máy), tự động điều chỉnh độ khó theo số lượng người chơi."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@600;700;800&family=Press+Start+2P&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%233B081B'/%3E%3Crect x='7' y='2' width='2' height='10' fill='%2300F0FF'/%3E%3Crect x='5' y='5' width='6' height='6' fill='%2300F0FF'/%3E%3Crect x='3' y='8' width='10' height='3' fill='%23FF006E'/%3E%3Crect x='7' y='5' width='2' height='3' fill='%23FFFDF5'/%3E%3Crect x='7' y='12' width='2' height='2' fill='%23FFE600'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <main id="appShell" class="app-shell">
+      <div class="panel-container">
+        <header class="brand-header">
+          <div class="brand-mark">
+            <div class="brand-geo" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 14 14" shape-rendering="crispEdges">
+                <rect x="6" y="1" width="2" height="2" fill="#00F0FF" />
+                <rect x="4" y="3" width="6" height="2" fill="#00F0FF" />
+                <rect x="2" y="5" width="10" height="4" fill="#FF006E" />
+                <rect x="6" y="4" width="2" height="3" fill="#FFFDF5" />
+                <rect x="2" y="9" width="2" height="2" fill="#00F0FF" />
+                <rect x="10" y="9" width="2" height="2" fill="#00F0FF" />
+                <rect x="6" y="10" width="2" height="3" fill="#FFE600" />
+              </svg>
+            </div>
+            <div>
+              <h1 class="brand-title">DUAL SQUAD</h1>
+              <p class="brand-sub">ARCADE TỔ ĐỘI 1–10 MÁY WI-FI · INSERT COIN</p>
+            </div>
+          </div>
+          <a href="/sim" class="btn btn-secondary btn-sm embed-hide">Giả lập nhiều máy</a>
+        </header>
+
+        <!-- ==================== HOME VIEW ==================== -->
+        <section id="homeView" class="panel-container" style="gap: 16px">
+          <div id="homeError" class="error-banner hidden" role="alert"></div>
+          <div id="homeStatus" class="init-status hidden" role="status" aria-live="polite">
+            <div class="init-status-head">
+              <span id="homeStatusText">Đang khởi tạo...</span>
+              <span id="homeStatusPct">0%</span>
+            </div>
+            <div class="init-progress-track">
+              <div id="homeStatusBar" class="init-progress-fill"></div>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <h2 class="section-title">1. Tên thiết bị của bạn</h2>
+              <span id="lanHintText" class="lan-url-pill">Đang tìm IP Wi-Fi...</span>
+            </div>
+            <div class="field-group">
+              <input
+                id="playerNameInput"
+                class="input"
+                type="text"
+                maxlength="14"
+                placeholder="VD: Máy Minh, iPhone 1..."
+              />
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <h2 class="section-title">2. Tạo phòng Tổ Đội mới (Host)</h2>
+            </div>
+
+            <div class="mode-toggle" style="margin-bottom: 14px">
+              <button type="button" id="createLayoutStrip" class="mode-option active">
+                <strong>1 Hàng Ngang (1 × N)</strong>
+                <span>Đặt tối đa 10 điện thoại nối tiếp cạnh nhau. Đạn &amp; địch bay xuyên mép trái/phải.</span>
+              </button>
+              <button type="button" id="createLayoutFacing" class="mode-option">
+                <strong>2 Hàng Đối Diện (2 × K)</strong>
+                <span>Đặt 2 hàng điện thoại chụm đầu vào Khe Nứt Trung Tâm như DUAL gốc (tối đa 5 vs 5).</span>
+              </button>
+            </div>
+
+            <button type="button" id="createRoomBtn" class="btn btn-primary btn-block">
+              TẠO PHÒNG WI-FI (TỐI ĐA 10 MÁY)
+            </button>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <h2 class="section-title">3. Hoặc vào phòng bằng mã</h2>
+            </div>
+            <div class="join-row">
+              <input
+                id="joinCodeInput"
+                class="input input-code"
+                type="text"
+                maxlength="4"
+                placeholder="ABCD"
+              />
+              <button type="button" id="joinRoomBtn" class="btn btn-accent">VÀO PHÒNG</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== LOBBY VIEW ==================== -->
+        <section id="lobbyView" class="panel-container hidden" style="gap: 16px">
+          <div id="lobbyError" class="error-banner hidden"></div>
+
+          <div class="surface">
+            <div class="room-hero">
+              <div class="room-code-block">
+                <span class="field-label">Mã phòng Wi-Fi LAN</span>
+                <div id="roomCodeDisplay" class="room-code-value">----</div>
+                <span id="lanUrlDisplay" class="lan-url-pill"></span>
+                <span class="brand-sub">Quét mã QR bằng camera điện thoại cùng Wi-Fi để vào ngay</span>
+              </div>
+              <div id="qrContainer" class="qr-box embed-hide" aria-label="QR Code vào phòng"></div>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <h2 class="section-title">Sơ đồ xếp điện thoại</h2>
+              <span id="playerCountBadge" class="tier-tag">1 / 10 MÁY</span>
+            </div>
+
+            <div id="lobbyLayoutToggle" class="mode-toggle" style="margin-bottom: 12px">
+              <button type="button" id="lobbyLayoutStrip" class="mode-option active">
+                <strong>1 Hàng Ngang</strong>
+                <span>Xếp nối tiếp trái → phải</span>
+              </button>
+              <button type="button" id="lobbyLayoutFacing" class="mode-option">
+                <strong>2 Hàng Đối Diện</strong>
+                <span>Hàng trên quay ngược 180°</span>
+              </button>
+            </div>
+
+            <div id="formationBoard" class="formation-board"></div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <h2 class="section-title">Độ khó động theo số máy</h2>
+              <span id="tierBadge" class="tier-tag">SOLO</span>
+            </div>
+            <p id="diffTierDesc" class="brand-sub" style="margin: 0 0 8px"></p>
+            <div id="diffSummaryGrid" class="diff-grid"></div>
+
+            <div style="margin-top: 12px">
+              <button type="button" id="toggleScalingTableBtn" class="btn btn-ghost btn-sm">
+                Xem bảng cân bằng đầy đủ 1 → 10 máy
+              </button>
+              <div id="scalingTableWrap" class="scaling-table-wrap hidden">
+                <table class="scaling-table">
+                  <thead>
+                    <tr>
+                      <th>Số máy</th>
+                      <th>Cấp độ</th>
+                      <th>Máu Lõi</th>
+                      <th>Máu Địch</th>
+                      <th>Địch W1</th>
+                      <th>Điệp viên</th>
+                      <th>Boss</th>
+                    </tr>
+                  </thead>
+                  <tbody id="scalingTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="surface">
+            <div class="surface-header">
+              <h2 class="section-title">Chọn tàu chiến của bạn</h2>
+            </div>
+            <div id="shipGrid" class="ship-grid"></div>
+          </div>
+
+          <div class="row-actions">
+            <button type="button" id="startMatchBtn" class="btn btn-accent">
+              BẮT ĐẦU CHIẾN ĐẤU
+            </button>
+            <button type="button" id="readyBtn" class="btn btn-primary hidden">SẴN SÀNG</button>
+            <button type="button" id="leaveRoomBtn" class="btn btn-secondary">RỜI PHÒNG</button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ==================== FULLSCREEN GAME STAGE ==================== -->
+    <section id="gameStage" class="game-stage hidden">
+      <div class="game-hud">
+        <div class="hud-group">
+          <div class="hud-pill"><span id="hudWave">W1</span></div>
+          <div class="hud-pill">
+            <span class="hud-label">LÕI</span>
+            <div class="core-bar-wrap">
+              <div id="coreBarFill" class="core-bar-fill" style="width: 100%"></div>
+            </div>
+            <span id="coreHpText">100/100</span>
+          </div>
+        </div>
+        <div class="hud-group">
+          <div class="hud-pill"><span id="hudScore">0</span></div>
+          <div class="hud-pill"><span id="hudTier" class="hud-label">1P</span></div>
+          <button type="button" id="tiltToggleBtn" class="btn btn-ghost btn-sm">NGHIÊNG</button>
+          <button type="button" id="botToggleBtn" class="btn btn-ghost btn-sm">AUTO</button>
+          <button type="button" id="muteToggleBtn" class="btn btn-ghost btn-sm">ÂM</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="gameCanvas"></canvas>
+      </div>
+
+      <div class="controls-bar">
+        <div class="aim-control">
+          <div class="aim-control-head">
+            <span>GÓC BẮN XUYÊN MÁY</span>
+            <span id="aimReadout">0° (THẲNG)</span>
+          </div>
+          <input
+            id="aimSlider"
+            class="aim-slider"
+            type="range"
+            min="-60"
+            max="60"
+            step="2"
+            value="0"
+          />
+        </div>
+        <div class="action-btn-group">
+          <button type="button" id="chargeBtn" class="fire-pad charge">TỤ LỰC</button>
+          <button type="button" id="fireBtn" class="fire-pad">BẮN</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GAME OVER MODAL ==================== -->
+    <div id="gameOverModal" class="overlay-modal hidden">
+      <div class="modal-card">
+        <h2 class="modal-title">KẾT THÚC TRẬN ĐẤU</h2>
+        <div class="diff-grid" style="grid-template-columns: repeat(2, 1fr)">
+          <div class="diff-stat">
+            <div class="diff-stat-label">Wave đạt được</div>
+            <div id="finalWave" class="diff-stat-value">Wave 1</div>
+          </div>
+          <div class="diff-stat">
+            <div class="diff-stat-label">Tổng điểm đội</div>
+            <div id="finalScore" class="diff-stat-value">0</div>
+          </div>
+          <div class="diff-stat">
+            <div class="diff-stat-label">Hạ xuyên màn hình</div>
+            <div id="finalCrossKills" class="diff-stat-value">0</div>
+          </div>
+          <div class="diff-stat">
+            <div class="diff-stat-label">Hạ Điệp viên màu</div>
+            <div id="finalSpyKills" class="diff-stat-value">0</div>
+          </div>
+        </div>
+        <div id="finalScoreboard" class="scoreboard-list"></div>
+        <div class="row-actions">
+          <button type="button" id="rematchBtn" class="btn btn-accent">CHƠI LẠI NGAY</button>
+          <button type="button" id="backToLobbyBtn" class="btn btn-secondary">VỀ PHÒNG CHỜ</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/js/client.js"></script>
+  </body>
+</html>
