@@ -92,6 +92,7 @@ export class RoomManager {
       maxHp: 100,
       fireTimer: 0,
       chargeTime: 0,
+      reloading: false,
       invulnTimer: 0,
       kills: 0,
       assistKills: 0,

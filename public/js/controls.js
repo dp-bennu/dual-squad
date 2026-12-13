@@ -2,7 +2,8 @@
 // Desktop WASD / Arrow keys remain active for simulator testing.
 
 export class InputController {
-  constructor({ onInput, soundEngine }) {
+  constructor({ canvas, onInput, soundEngine }) {
+    this.canvas = canvas || null;
     this.onInput = onInput;
     this.sound = soundEngine;
 
@@ -61,11 +62,37 @@ export class InputController {
       this.state.targetX = this.smoothX;
       this.state.targetY = this.smoothY;
       this.state.aimAngle = 0;
-      this.state.firing = true;
       this.emit(false);
     };
 
     this.bindKeyboard();
+    this.bindHoldCharge();
+  }
+
+  bindHoldCharge() {
+    if (!this.canvas) return;
+    const startCharge = (e) => {
+      if (this.state.bot) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      this.sound.unlock();
+      if (!this.state.charging) {
+        this.state.charging = true;
+        this.state.firing = false;
+        this.state.releaseCharge = false;
+        this.emit(true);
+      }
+    };
+    const endCharge = () => {
+      if (!this.state.charging) return;
+      this.state.charging = false;
+      this.state.firing = true;
+      this.state.releaseCharge = true;
+      this.emit(true);
+    };
+
+    this.canvas.addEventListener('pointerdown', startCharge);
+    window.addEventListener('pointerup', endCharge);
+    window.addEventListener('pointercancel', endCharge);
   }
 
   bindKeyboard() {
@@ -73,11 +100,28 @@ export class InputController {
       if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
         return;
       }
+      if (e.code === 'Space' && !e.repeat && !this.state.bot) {
+        e.preventDefault();
+        this.sound.unlock();
+        this.state.charging = true;
+        this.state.firing = false;
+        this.emit(true);
+        return;
+      }
       this.keys.add(e.code);
       this.sound.unlock();
     });
 
     window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        if (this.state.charging) {
+          this.state.charging = false;
+          this.state.firing = true;
+          this.state.releaseCharge = true;
+          this.emit(true);
+        }
+        return;
+      }
       this.keys.delete(e.code);
     });
   }
@@ -111,7 +155,7 @@ export class InputController {
     this.state.targetX = 0.5;
     this.state.targetY = 0.8;
     this.state.aimAngle = 0;
-    this.state.firing = true;
+    this.state.firing = !this.state.charging;
     this.emit(true);
     return ok;
   }
@@ -120,6 +164,8 @@ export class InputController {
     this.state.bot = !!flag;
     if (!this.state.bot) {
       this.state.firing = true;
+      this.state.charging = false;
+      this.state.releaseCharge = false;
       this.state.aimAngle = 0;
     }
     this.emit(true);
@@ -147,7 +193,6 @@ export class InputController {
     }
     if (changed) {
       this.state.aimAngle = 0;
-      this.state.firing = true;
       this.emit(false);
     }
   }
@@ -156,14 +201,16 @@ export class InputController {
     const now = performance.now();
     if (!force && now - this.lastSentAt < 33) return;
     this.lastSentAt = now;
+    const release = this.state.releaseCharge;
+    this.state.releaseCharge = false;
     this.onInput({
       type: 'input',
       targetX: Number(this.state.targetX.toFixed(3)),
       targetY: Number(this.state.targetY.toFixed(3)),
       aimAngle: 0,
-      firing: true,
-      charging: false,
-      releaseCharge: false,
+      firing: this.state.firing,
+      charging: this.state.charging,
+      releaseCharge: release,
       bot: this.state.bot,
     });
   }

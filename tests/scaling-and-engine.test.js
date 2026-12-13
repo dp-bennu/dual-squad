@@ -414,3 +414,31 @@ test('Empty lobby room survives grace period for QR joins and prunes after expir
   rm.pruneEmptyRooms(30_000, Date.now() + 31_000);
   assert.equal(rm.getRoom(room.code), null, 'Expired empty room is pruned cleanly');
 });
+
+test('Burst ammo limit triggers reload and longer hold fires stronger 3-tier special shot', () => {
+  const rm = new RoomManager();
+  const { room, player: p1 } = rm.createRoom({ hostName: 'P1', shipId: 'square' });
+  rm.startMatch(room.code, p1.id);
+  const engine = room.engine;
+
+  // Exhaust burst ammo -> must enter reloading state and stop normal firing until refilled
+  engine.bullets = [];
+  p1.ammo = 0.5;
+  p1.fireTimer = 0;
+  p1.input.firing = true;
+  p1.input.charging = false;
+  engine.updatePlayer(p1, 1 / 60);
+  assert.equal(p1.reloading, true, 'Exhausting burst ammo enters reloading state');
+  assert.equal(engine.bullets.length, 0, 'Does not fire normal shots while reloading');
+
+  // Holding longer produces a Tier 3 special 5-bolt spread shot
+  p1.ammo = p1.maxAmmo;
+  p1.reloading = false;
+  p1.fireTimer = 0;
+  p1.chargeTime = 1.55;
+  p1.input.charging = false;
+  p1.input.releaseCharge = true;
+  engine.updatePlayer(p1, 1 / 60);
+  assert.equal(engine.bullets.length, 5, 'Long hold (>=1.36s) fires Tier 3 5-bolt special salvo');
+  assert.ok(engine.bullets.every((b) => b.charged && b.pierce >= 4 && b.splashRadius >= 78));
+});

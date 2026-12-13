@@ -557,17 +557,35 @@ export class GameRenderer {
       3: '#FFE600',
     });
 
-    // Player tag + own ammo gauge
+    // Hold-to-charge special aura (3 tiers)
+    if (p.chargePct > 0) {
+      const auraColor =
+        p.chargePct >= 0.85 ? '#FF006E' : p.chargePct >= 0.5 ? '#FFE600' : '#00F0FF';
+      const auraR = 24 + p.chargePct * 12 + (animFrame === 0 ? 0 : 2);
+      ctx.strokeStyle = auraColor;
+      ctx.lineWidth = p.chargePct >= 0.85 ? 3 : 2;
+      ctx.strokeRect(-auraR, -auraR, auraR * 2, auraR * 2);
+      if (isMe) {
+        ctx.fillStyle = auraColor;
+        ctx.font = '700 8px "Press Start 2P", monospace';
+        ctx.textAlign = 'center';
+        const tag =
+          p.chargePct >= 0.85 ? 'ĐẠI PHÁO!' : p.chargePct >= 0.5 ? 'SIÊU ĐẠN' : 'TỤ LỰC';
+        ctx.fillText(tag, 0, -auraR - 6);
+      }
+    }
+
+    // Player tag + own ammo / reload gauge
     if (isMe) {
       const pct = Math.max(0, Math.min(1, p.ammo / Math.max(1, p.maxAmmo)));
       ctx.fillStyle = 'rgba(7, 6, 13, 0.85)';
       ctx.fillRect(-18, 26, 36, 4);
-      ctx.fillStyle = pct > 0.3 ? p.color : '#FF1E2D';
+      ctx.fillStyle = p.reloading ? '#FF7A00' : pct > 0.3 ? p.color : '#FF1E2D';
       ctx.fillRect(-17, 27, Math.round(34 * pct), 2);
-      ctx.fillStyle = '#FFE600';
+      ctx.fillStyle = p.reloading ? '#FF7A00' : '#FFE600';
       ctx.font = '700 8px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(`P${p.slot + 1}`, 0, 40);
+      ctx.fillText(p.reloading ? 'NẠP ĐẠN' : `P${p.slot + 1}`, 0, 40);
     } else {
       ctx.fillStyle = p.color;
       ctx.globalAlpha = 0.9;

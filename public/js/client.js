@@ -80,6 +80,7 @@ if (isEmbedSim) {
 
 const renderer = new GameRenderer(el.gameCanvas, sound);
 const input = new InputController({
+  canvas: el.gameCanvas,
   soundEngine: sound,
   onInput: (payload) => send(payload),
 });
@@ -212,7 +213,7 @@ function connectWs(onOpenAction) {
         showError(el.homeError, null);
         showError(el.lobbyError, null);
         refreshQr(msg.code);
-        if (isEmbedSim && params.get('bot') === '1') {
+        if (params.get('bot') === '1') {
           input.setBot(true);
         }
         return;

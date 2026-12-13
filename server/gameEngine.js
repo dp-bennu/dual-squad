@@ -117,6 +117,7 @@ export class GameEngine {
       p.maxAmmo = spec.maxAmmo;
       p.fireTimer = 0;
       p.chargeTime = 0;
+      p.reloading = false;
       p.invulnTimer = 1.5;
       p.kills = 0;
       p.assistKills = 0;
@@ -354,54 +355,78 @@ export class GameEngine {
     p.y = Math.max(CELL_H * 0.36, Math.min(CELL_H - 46, p.y));
     p.aimAngle = 0;
 
+    if (p.ammo >= p.maxAmmo) {
+      p.reloading = false;
+    } else if (p.ammo < 1) {
+      p.reloading = true;
+    }
+
     if (p.input.charging && p.ammo >= 1) {
-      p.chargeTime = Math.min(1.2, p.chargeTime + dt);
+      p.chargeTime = Math.min(1.8, p.chargeTime + dt);
     }
 
     if (p.input.releaseCharge) {
       p.input.releaseCharge = false;
       if (p.chargeTime >= 0.35 && p.ammo >= CHARGE_AMMO_COST) {
-        this.fireBullet(p, spec, Math.min(1, p.chargeTime / 1.0));
-      } else if (p.fireTimer <= 0 && p.ammo >= 1) {
+        this.fireBullet(p, spec, Math.min(1, p.chargeTime / 1.6));
+      } else if (!p.reloading && p.fireTimer <= 0 && p.ammo >= 1) {
         this.fireBullet(p, spec, 0);
       }
       p.chargeTime = 0;
-    } else if (p.input.firing && !p.input.charging && p.fireTimer <= 0 && p.ammo >= 1) {
+    } else if (p.input.firing && !p.input.charging && !p.reloading && p.fireTimer <= 0 && p.ammo >= 1) {
       this.fireBullet(p, spec, 0);
     }
   }
 
   fireBullet(player, spec, chargePct) {
-    const isCharged = chargePct >= 0.35;
-    const ammoCost = isCharged ? CHARGE_AMMO_COST : 1;
+    const isCharged = chargePct >= 0.21;
+    const chargeTier = !isCharged ? 0 : chargePct >= 0.85 ? 3 : chargePct >= 0.5 ? 2 : 1;
+    const ammoCost =
+      chargeTier === 3
+        ? Math.min(player.ammo, CHARGE_AMMO_COST * 1.5)
+        : chargeTier === 2
+          ? Math.min(player.ammo, CHARGE_AMMO_COST * 1.25)
+          : isCharged
+            ? CHARGE_AMMO_COST
+            : 1;
     if (player.ammo < ammoCost) return;
 
     player.ammo -= ammoCost;
+    if (player.ammo < 1) {
+      player.reloading = true;
+    }
     player.fireTimer = spec.fireCooldown * (isCharged ? 1.35 : 1);
 
     const baseAngle = -Math.PI / 2;
-    const count = isCharged && spec.spread === 1 ? 1 : spec.spread;
-    const spreadStep = count === 3 ? 0.2 : count === 2 ? 0.08 : 0;
+    const count =
+      chargeTier === 3
+        ? Math.max(spec.spread, 5)
+        : chargeTier === 2
+          ? Math.max(spec.spread, 3)
+          : spec.spread;
+    const spreadStep = count >= 5 ? 0.14 : count === 3 ? 0.18 : count === 2 ? 0.08 : 0;
 
     for (let i = 0; i < count; i += 1) {
       const offsetIdx = i - (count - 1) / 2;
       const angle = baseAngle + offsetIdx * spreadStep;
-      const speed = spec.bulletSpeed * (isCharged ? 1.12 : 1);
-      const damage = spec.damage * (isCharged ? 1 + (spec.chargeMult - 1) * chargePct : 1);
+      const speed = spec.bulletSpeed * (isCharged ? 1.12 + chargeTier * 0.04 : 1);
+      const damage =
+        spec.damage *
+        (isCharged ? 1 + (spec.chargeMult - 1) * (0.45 + chargePct * 0.9) : 1);
 
       this.bullets.push({
         id: uid(),
         ownerId: player.id,
         ownerSlot: player.slot,
-        color: player.color.hex,
+        color: chargeTier === 3 ? '#FFE600' : player.color.hex,
         x: player.x + Math.cos(angle) * 20,
         y: player.y + Math.sin(angle) * 20,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        radius: isCharged ? 9 + chargePct * 5 : 5,
+        radius: isCharged ? 8 + chargeTier * 2.5 : 5,
         damage,
-        pierce: isCharged ? spec.pierce + 1 : spec.pierce,
-        splashRadius: isCharged ? Math.max(spec.splashRadius, 36) : spec.splashRadius,
+        pierce: isCharged ? spec.pierce + chargeTier : spec.pierce,
+        splashRadius: isCharged ? Math.max(spec.splashRadius, 24 + chargeTier * 18) : spec.splashRadius,
         charged: isCharged,
         healsCoreOnKill: isCharged ? spec.healsCoreOnChargeKill || 0 : 0,
         hitIds: new Set(),
@@ -413,7 +438,7 @@ export class GameEngine {
       kind: isCharged ? 'charge_shot' : 'shot',
       x: player.x,
       y: player.y,
-      color: player.color.hex,
+      color: chargeTier === 3 ? '#FFE600' : player.color.hex,
       slot: player.slot,
     });
   }
@@ -956,6 +981,8 @@ export class GameEngine {
         y: Math.round(p.y * 10) / 10,
         ammo: Math.round(p.ammo * 10) / 10,
         maxAmmo: p.maxAmmo,
+        reloading: !!p.reloading,
+        chargePct: p.input.charging ? Number(Math.min(1, p.chargeTime / 1.6).toFixed(2)) : 0,
         invuln: p.invulnTimer > 0,
         kills: p.kills,
         assistKills: p.assistKills,
