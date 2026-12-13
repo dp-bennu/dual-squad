@@ -32,9 +32,9 @@ test('Dynamic scaling engine covers 1 to 10 devices monotonically with safe caps
   assert.ok(computeWaveDifficulty(10, 4).bossHp > computeWaveDifficulty(4, 4).bossHp);
 });
 
-test('RoomManager enforces 10-player cap and computes strip & facing-row viewports', () => {
+test('RoomManager enforces 10-player cap and places all players on the shared battlefield', () => {
   const rm = new RoomManager();
-  const { room, player: host } = rm.createRoom({ layout: 'facing', hostName: 'P1' });
+  const { room, player: host } = rm.createRoom({ hostName: 'P1' });
 
   for (let i = 2; i <= 10; i += 1) {
     const res = rm.addPlayer(room.code, { name: `P${i}` });
@@ -44,36 +44,45 @@ test('RoomManager enforces 10-player cap and computes strip & facing-row viewpor
   assert.ok(eleventh.error, '11th player must be rejected');
 
   const metrics = room.engine.getLayoutMetrics();
-  assert.equal(metrics.layout, 'facing');
-  assert.equal(metrics.cols, 5);
-  assert.equal(metrics.rows, 2);
-  assert.equal(metrics.worldW, 5 * CELL_W);
-  assert.equal(metrics.worldH, 2 * CELL_H);
+  assert.equal(metrics.layout, 'shared');
+  assert.equal(metrics.cols, 1);
+  assert.equal(metrics.rows, 1);
+  assert.equal(metrics.worldW, CELL_W);
+  assert.equal(metrics.worldH, CELL_H);
 
-  // Switch to strip layout -> 1x10
-  rm.setLayout(room.code, host.id, 'strip');
-  const stripMetrics = room.engine.getLayoutMetrics();
-  assert.equal(stripMetrics.layout, 'strip');
-  assert.equal(stripMetrics.cols, 10);
-  assert.equal(stripMetrics.worldW, 10 * CELL_W);
+  rm.startMatch(room.code, host.id);
+  const players = room.engine.getActivePlayers();
+  assert.equal(players.length, 10);
+  for (const p of players) {
+    assert.equal(p.viewX, 0);
+    assert.equal(p.viewY, 0);
+    assert.ok(p.x > 0 && p.x < CELL_W, 'Every player spawns inside the shared arena width');
+  }
 });
 
-test('Cross-screen bullet traversal emits portal event and enforces color-locked Spy rules', () => {
+test('Shared arena enforces color-locked Spy rules and credits teammate cover assists', () => {
   const rm = new RoomManager();
-  const { room, player: p1 } = rm.createRoom({ layout: 'strip', hostName: 'P1', shipId: 'square' });
+  const { room, player: p1 } = rm.createRoom({ hostName: 'P1', shipId: 'square' });
   const { player: p2 } = rm.addPlayer(room.code, { name: 'P2', shipId: 'triangle' });
 
   rm.startMatch(room.code, p1.id);
   const engine = room.engine;
   engine.waveEnemiesRemainingToSpawn = 0;
   engine.enemies = [];
+  engine.bullets = [];
 
-  // Place a Spy locked to Player 1 inside Player 2's screen!
+  // Position P1 on the left and P2 on the right of the shared battlefield
+  p1.x = 80;
+  p1.y = 620;
+  p2.x = 380;
+  p2.y = 620;
+
+  // Place a Spy locked to Player 1 right in front of Player 2 (threatening P2)
   engine.enemies.push({
     id: 999,
     kind: 'spy',
-    x: CELL_W + 120,
-    y: 260,
+    x: 380,
+    y: 520,
     vx: 0,
     vy: 0,
     dirY: 1,
@@ -95,8 +104,8 @@ test('Cross-screen bullet traversal emits portal event and enforces color-locked
     ownerId: p2.id,
     ownerSlot: p2.slot,
     color: p2.color.hex,
-    x: CELL_W + 120,
-    y: 280,
+    x: 380,
+    y: 545,
     vx: 0,
     vy: -600,
     radius: 6,
@@ -105,57 +114,49 @@ test('Cross-screen bullet traversal emits portal event and enforces color-locked
     splashRadius: 0,
     charged: false,
     healsCoreOnKill: 0,
-    originCol: p2.col,
-    originRow: p2.row,
-    crossedScreen: false,
     hitIds: new Set(),
     ttl: 2,
   });
 
-  engine.step(1 / 60);
+  engine.updateBullets(1 / 60, engine.getLayoutMetrics(), engine.getActivePlayers());
   const evs1 = engine.drainEvents();
   assert.ok(evs1.some((e) => e.kind === 'spy_deflect'), 'Wrong-color bullet must deflect');
   assert.equal(engine.enemies.length, 1, 'Spy survives wrong-color hit');
 
-  // Player 1 shoots diagonally from Screen 1 across x=CELL_W into Screen 2 -> portal + kill!
+  // Player 1 (matching color) destroys the Spy threatening P2 -> spy kill + team assist!
   engine.bullets.push({
     id: 2,
     ownerId: p1.id,
     ownerSlot: p1.slot,
     color: p1.color.hex,
-    x: CELL_W - 10,
-    y: 260,
-    vx: 720,
-    vy: 0,
+    x: 380,
+    y: 545,
+    vx: 0,
+    vy: -600,
     radius: 6,
     damage: 40,
     pierce: 1,
     splashRadius: 0,
     charged: false,
     healsCoreOnKill: 0,
-    originCol: p1.col,
-    originRow: p1.row,
-    crossedScreen: false,
     hitIds: new Set(),
     ttl: 2,
   });
 
-  let sawPortal = false;
-  for (let i = 0; i < 20; i += 1) {
-    engine.step(1 / 60);
-    const evs = engine.drainEvents();
-    if (evs.some((e) => e.kind === 'portal')) sawPortal = true;
-  }
+  engine.updateBullets(1 / 60, engine.getLayoutMetrics(), engine.getActivePlayers());
+  engine.updateEnemies(1 / 60, engine.getLayoutMetrics(), engine.getActivePlayers());
+  const evs2 = engine.drainEvents();
 
-  assert.equal(sawPortal, true, 'Crossing phone screen border must emit portal event');
-  assert.equal(engine.enemies.length, 0, 'Matching-color player destroys cross-screen Spy');
+  assert.equal(engine.enemies.length, 0, 'Matching-color player destroys Spy on shared battlefield');
   assert.equal(engine.spyKills, 1);
-  assert.equal(engine.crossScreenKills, 1);
+  assert.equal(engine.assistKills, 1, 'Saving a teammate closer to the enemy counts as a cover assist');
+  assert.equal(p1.assistKills, 1);
+  assert.ok(evs2.some((e) => e.kind === 'enemy_kill' && e.assist === true));
 });
 
 test('Live mid-match disconnect recalibrates difficulty and unlocks orphaned Spies', () => {
   const rm = new RoomManager();
-  const { room, player: p1 } = rm.createRoom({ layout: 'strip', hostName: 'P1' });
+  const { room, player: p1 } = rm.createRoom({ hostName: 'P1' });
   const { player: p2 } = rm.addPlayer(room.code, { name: 'P2' });
   const { player: p3 } = rm.addPlayer(room.code, { name: 'P3' });
   const { player: p4 } = rm.addPlayer(room.code, { name: 'P4' });
@@ -227,7 +228,7 @@ test('HTTP APIs and WebSocket multiplayer lifecycle work end-to-end', async () =
         const m = JSON.parse(String(raw));
         if (m.type === 'joined') resolve(m.code);
       });
-      ws1.send(JSON.stringify({ type: 'create_room', name: 'HostPhone', layout: 'facing' }));
+      ws1.send(JSON.stringify({ type: 'create_room', name: 'HostPhone' }));
     });
 
     const joinedP2 = await new Promise((resolve) => {
@@ -239,7 +240,7 @@ test('HTTP APIs and WebSocket multiplayer lifecycle work end-to-end', async () =
     });
     assert.equal(joinedP2.code, code);
 
-    // Start match and confirm live state snapshot arrives on Phone 2
+    // Start match and confirm live shared-arena state snapshot arrives on Phone 2
     const stateSnap = await new Promise((resolve) => {
       ws2.on('message', (raw) => {
         const m = JSON.parse(String(raw));
@@ -250,7 +251,8 @@ test('HTTP APIs and WebSocket multiplayer lifecycle work end-to-end', async () =
 
     assert.equal(stateSnap.state, 'playing');
     assert.equal(stateSnap.players.length, 2);
-    assert.equal(stateSnap.metrics.layout, 'facing');
+    assert.equal(stateSnap.metrics.layout, 'shared');
+    assert.equal(stateSnap.metrics.worldW, CELL_W);
     assert.equal(stateSnap.difficulty.tierId, 'duo-trio');
 
     ws1.close();
@@ -261,9 +263,9 @@ test('HTTP APIs and WebSocket multiplayer lifecycle work end-to-end', async () =
   }
 });
 
-test('Audit regression fixes: charge fallback, odd facing spawn, deferred shards, boss reassign, NaN guard', () => {
+test('Audit regression fixes: charge fallback, shared spawns, deferred shards, boss reassign, NaN guard', () => {
   const rm = new RoomManager();
-  const { room, player: p1 } = rm.createRoom({ layout: 'facing', hostName: 'P1', shipId: 'circle' });
+  const { room, player: p1 } = rm.createRoom({ hostName: 'P1', shipId: 'circle' });
   const { player: p2 } = rm.addPlayer(room.code, { name: 'P2', shipId: 'kite' });
   const { player: p3 } = rm.addPlayer(room.code, { name: 'P3', shipId: 'square' });
   rm.startMatch(room.code, p1.id);
@@ -276,14 +278,16 @@ test('Audit regression fixes: charge fallback, odd facing spawn, deferred shards
   assert.equal(p1.aimAngle, 0, 'Firing angle must remain locked at 0 degrees');
   assert.ok(engine.bullets.length >= 1, 'Players auto-fire by default');
 
-  // 2. Odd player count in facing layout (3 players): col=1 only has row=1 occupied, never dirY=-1
+  // 2. All shared-arena enemy spawns stay inside [0, CELL_W] heading downward
   engine.enemies = [];
   const metrics = engine.getLayoutMetrics();
-  for (let i = 0; i < 60; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     engine.spawnRegularEnemy(metrics, engine.getActivePlayers());
   }
-  const badSpawns = engine.enemies.filter((e) => Math.floor(e.x / CELL_W) === 1 && e.dirY === -1);
-  assert.equal(badSpawns.length, 0, 'Must never spawn enemies heading into empty top-right facing slot');
+  assert.ok(
+    engine.enemies.every((e) => e.x > 0 && e.x < CELL_W && e.dirY === 1),
+    'All shared-arena enemies spawn within arena width heading downward'
+  );
 
   // 3. Charge shot ammo fallback when 1.0 <= ammo < 2.2
   engine.bullets = [];
@@ -292,7 +296,7 @@ test('Audit regression fixes: charge fallback, odd facing spawn, deferred shards
   p1.chargeTime = 0.6;
   p1.input.charging = false;
   p1.input.releaseCharge = true;
-  engine.updatePlayer(p1, 1 / 60, metrics);
+  engine.updatePlayer(p1, 1 / 60);
   assert.equal(engine.bullets.length, 1, 'Low-ammo charge release falls back to normal shot instead of fizzling');
 
   // 4. Deferred splitter shards survive parent splash explosion
@@ -333,9 +337,6 @@ test('Audit regression fixes: charge fallback, odd facing spawn, deferred shards
       splashRadius: 60,
       charged: true,
       healsCoreOnKill: 0,
-      originCol: 0,
-      originRow: 1,
-      crossedScreen: false,
       hitIds: new Set(),
       ttl: 2,
     },

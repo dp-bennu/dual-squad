@@ -78,20 +78,11 @@
             <div class="surface-header">
               <h2 class="section-title">2. Tạo phòng Tổ Đội mới (Host)</h2>
             </div>
-
-            <div class="mode-toggle" style="margin-bottom: 14px">
-              <button type="button" id="createLayoutStrip" class="mode-option active">
-                <strong>1 Hàng Ngang (1 × N)</strong>
-                <span>Đặt tối đa 10 điện thoại nối tiếp cạnh nhau. Đạn &amp; địch bay xuyên mép trái/phải.</span>
-              </button>
-              <button type="button" id="createLayoutFacing" class="mode-option">
-                <strong>2 Hàng Đối Diện (2 × K)</strong>
-                <span>Đặt 2 hàng điện thoại chụm đầu vào Khe Nứt Trung Tâm như DUAL gốc (tối đa 5 vs 5).</span>
-              </button>
-            </div>
-
+            <p class="brand-sub" style="margin: 0 0 14px">
+              Tối đa 10 người cùng bay trên 1 chiến trường, chung quái để phối hợp bắn và yểm trợ nhau.
+            </p>
             <button type="button" id="createRoomBtn" class="btn btn-primary btn-block">
-              TẠO PHÒNG WI-FI (TỐI ĐA 10 MÁY)
+              TẠO PHÒNG TỔ ĐỘI (TỐI ĐA 10 MÁY)
             </button>
           </div>
 
@@ -119,7 +110,7 @@
           <div class="surface">
             <div class="room-hero">
               <div class="room-code-block">
-                <span class="field-label">Mã phòng Wi-Fi LAN</span>
+                <span class="field-label">Mã phòng Tổ Đội</span>
                 <div id="roomCodeDisplay" class="room-code-value">----</div>
                 <span id="lanUrlDisplay" class="lan-url-pill"></span>
                 <span class="brand-sub">Quét mã QR hoặc gửi link cho điện thoại khác để vào đội ngay</span>
@@ -135,21 +126,9 @@
 
           <div class="surface">
             <div class="surface-header">
-              <h2 class="section-title">Sơ đồ xếp điện thoại</h2>
+              <h2 class="section-title">Đội hình cùng chiến trường</h2>
               <span id="playerCountBadge" class="tier-tag">1 / 10 MÁY</span>
             </div>
-
-            <div id="lobbyLayoutToggle" class="mode-toggle" style="margin-bottom: 12px">
-              <button type="button" id="lobbyLayoutStrip" class="mode-option active">
-                <strong>1 Hàng Ngang</strong>
-                <span>Xếp nối tiếp trái → phải</span>
-              </button>
-              <button type="button" id="lobbyLayoutFacing" class="mode-option">
-                <strong>2 Hàng Đối Diện</strong>
-                <span>Hàng trên quay ngược 180°</span>
-              </button>
-            </div>
-
             <div id="formationBoard" class="formation-board"></div>
           </div>
 
@@ -243,8 +222,8 @@
             <div id="finalScore" class="diff-stat-value">0</div>
           </div>
           <div class="diff-stat">
-            <div class="diff-stat-label">Hạ xuyên màn hình</div>
-            <div id="finalCrossKills" class="diff-stat-value">0</div>
+            <div class="diff-stat-label">Pha yểm trợ đồng đội</div>
+            <div id="finalAssistKills" class="diff-stat-value">0</div>
           </div>
           <div class="diff-stat">
             <div class="diff-stat-label">Hạ Điệp viên màu</div>

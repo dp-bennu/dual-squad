@@ -1,11 +1,10 @@
-// Retro Pixel-Arcade 60fps Viewport-Sliced Canvas Renderer for DUAL Squad
+// Retro Pixel-Arcade 60fps Shared-Screen Co-op Renderer (1–10 Players on 1 Unified Arena)
 // Palette sampled from "Arcade Themed Color Schemes!" (Skee-Ball, Waka Waka Waka, Vaporwave Sunset, Polybius, Game Over)
 
-export const CELL_W = 400;
-export const CELL_H = 680;
+export const CELL_W = 480;
+export const CELL_H = 760;
 export const DEATH_LINE_MARGIN = 26;
 
-// Compact 7x7 symmetrical pixel-arcade fighter matrices ('.' empty, '1' hull, '2' cockpit white, '3' accent)
 const SHIP_SPRITES = {
   square: [
     '..1.1..',
@@ -81,7 +80,6 @@ const SHIP_SPRITES = {
   ],
 };
 
-// Classic 2-frame pixel Space Invader / Galaga enemies
 const ENEMY_SPRITES = {
   grunt: [
     [
@@ -219,7 +217,6 @@ export class GameRenderer {
 
     this.particles = [];
     this.rings = [];
-    this.portals = [];
     this.floaters = [];
     this.shake = 0;
 
@@ -227,13 +224,12 @@ export class GameRenderer {
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    // Retro 8-bit scrolling starfield
     const starColors = ['#00F0FF', '#FFE600', '#FF006E', '#FFFDF5'];
-    this.stars = Array.from({ length: 42 }, (_, i) => ({
-      x: (i * 97) % CELL_W,
-      y: (i * 151) % CELL_H,
+    this.stars = Array.from({ length: 48 }, (_, i) => ({
+      x: (i * 113) % CELL_W,
+      y: (i * 167) % CELL_H,
       size: i % 5 === 0 ? 3 : 2,
-      speed: 22 + (i % 4) * 16,
+      speed: 24 + (i % 4) * 16,
       color: starColors[i % starColors.length],
       alpha: 0.22 + (i % 3) * 0.14,
     }));
@@ -264,18 +260,6 @@ export class GameRenderer {
     this.offsetY = (h - CELL_H * this.scale) / 2;
   }
 
-  screenToLocalNormalized(clientX, clientY) {
-    const rect = this.canvas.getBoundingClientRect();
-    const px = clientX - rect.left;
-    const py = clientY - rect.top;
-    const lx = (px - this.offsetX) / (CELL_W * this.scale);
-    const ly = (py - this.offsetY) / (CELL_H * this.scale);
-    return {
-      x: Math.max(0.05, Math.min(0.95, lx)),
-      y: Math.max(0.32, Math.min(0.92, ly)),
-    };
-  }
-
   ingestState(state) {
     this.latestState = state;
     this.lastStateAt = performance.now();
@@ -283,28 +267,8 @@ export class GameRenderer {
     const me = state.players.find((p) => p.id === this.myPlayerId) || state.players[0];
     if (!me || !Array.isArray(state.events)) return;
 
-    const myViewX = me.col * CELL_W;
-    const myViewY = me.row * CELL_H;
-
     for (const ev of state.events) {
-      const nearMyScreen =
-        typeof ev.x !== 'number' ||
-        (ev.x >= myViewX - 70 &&
-          ev.x <= myViewX + CELL_W + 70 &&
-          ev.y >= myViewY - 70 &&
-          ev.y <= myViewY + CELL_H + 70);
-
-      if (ev.kind === 'portal') {
-        this.portals.push({
-          x: ev.x,
-          y: ev.y,
-          color: ev.color || '#00F0FF',
-          axis: ev.axis || 'x',
-          life: 0.36,
-          maxLife: 0.36,
-        });
-        if (nearMyScreen) this.sound.play('portal');
-      } else if (ev.kind === 'enemy_kill' || ev.kind === 'boss_kill') {
+      if (ev.kind === 'enemy_kill' || ev.kind === 'boss_kill') {
         const count = ev.kind === 'boss_kill' ? 34 : 12;
         this.spawnBurst(ev.x, ev.y, ev.color || '#FFE600', count);
         this.rings.push({
@@ -320,8 +284,8 @@ export class GameRenderer {
           this.floaters.push({
             x: ev.x,
             y: ev.y,
-            text: ev.crossScreen ? `+${ev.points} CHI VIỆN!` : `+${ev.points}`,
-            color: ev.crossScreen ? '#00F0FF' : '#FFE600',
+            text: ev.assist ? `+${ev.points} YỂM TRỢ!` : `+${ev.points}`,
+            color: ev.assist ? '#00F0FF' : '#FFE600',
             life: 0.9,
             maxLife: 0.9,
           });
@@ -329,8 +293,8 @@ export class GameRenderer {
         if (ev.kind === 'boss_kill') {
           this.shake = this.reducedMotion ? 0 : 12;
           this.sound.play('boss_kill');
-        } else if (nearMyScreen) {
-          this.shake = this.reducedMotion ? 0 : Math.max(this.shake, 3.5);
+        } else {
+          this.shake = this.reducedMotion ? 0 : Math.max(this.shake, 3);
           this.sound.play('enemy_kill');
         }
       } else if (ev.kind === 'explosion') {
@@ -353,7 +317,7 @@ export class GameRenderer {
           life: 0.65,
           maxLife: 0.65,
         });
-        if (nearMyScreen) this.sound.play('spy_deflect');
+        this.sound.play('spy_deflect');
       } else if (ev.kind === 'core_breach') {
         this.shake = this.reducedMotion ? 0 : Math.max(this.shake, 9);
         this.rings.push({
@@ -427,49 +391,40 @@ export class GameRenderer {
     ctx.translate(this.offsetX + shakeX, this.offsetY + shakeY);
     ctx.scale(this.scale, this.scale);
 
-    // Deep Skee-Ball midnight arcade playfield
+    // Unified Skee-Ball midnight arcade arena
     ctx.fillStyle = '#0B0A1A';
     ctx.fillRect(0, 0, CELL_W, CELL_H);
     ctx.beginPath();
     ctx.rect(0, 0, CELL_W, CELL_H);
     ctx.clip();
 
-    this.drawBackdrop(ctx, st, me);
+    // Arena frame outline
+    ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, CELL_W - 2, CELL_H - 2);
 
-    // World space transform for this phone's viewport
-    ctx.save();
-    if (me.flipped) {
-      ctx.translate(CELL_W, CELL_H);
-      ctx.rotate(Math.PI);
-    }
-    ctx.translate(-me.col * CELL_W, -me.row * CELL_H);
+    this.drawBackdrop(ctx, st);
+    this.drawBoundaries(ctx);
 
-    this.drawBoundaries(ctx, st);
-
-    // Player laser bolts (crisp arcade pixel plasma)
+    // All squad laser bolts (teammates slightly softer so your own stream stays clear)
     for (const b of st.bullets) {
-      const [, bx, by, bvx, bvy, br, bcol, charged] = b;
+      const [, bx, by, bvx, bvy, br, bcol, ownerId] = b;
       const px = bx + bvx * interpDt;
       const py = by + bvy * interpDt;
+      const isMine = ownerId === me.id;
       ctx.save();
       ctx.translate(px, py);
-      ctx.rotate(Math.atan2(bvy, bvx) + Math.PI / 2);
-      if (charged) {
-        ctx.fillStyle = '#FFE600';
-        ctx.globalAlpha = 0.32;
-        ctx.fillRect(-br * 1.2, -br * 1.5, br * 2.4, br * 3);
-        ctx.globalAlpha = 1;
-      }
+      ctx.globalAlpha = isMine ? 1 : 0.62;
       ctx.fillStyle = bcol;
-      const bw = charged ? br * 1.4 : 5;
-      const bh = charged ? br * 2.2 : 14;
+      const bw = Math.max(4, br);
+      const bh = 14;
       ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
       ctx.fillStyle = '#FFFDF5';
       ctx.fillRect(-bw / 4, -bh / 2 + 2, bw / 2, bh * 0.45);
       ctx.restore();
     }
 
-    // Enemy plasma orbs (with velocity extrapolation)
+    // Enemy plasma orbs
     for (const eb of st.enemyBullets) {
       const [, ex, ey, evx, evy, er] = eb;
       const px = ex + (evx || 0) * interpDt;
@@ -483,22 +438,21 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Animated pixel-arcade enemies
+    // Shared enemies
     for (const e of st.enemies) {
       const ex = e.x + e.vx * interpDt;
       const ey = e.y + e.vy * interpDt;
       this.drawEnemy(ctx, e, ex, ey, me, animFrame);
     }
 
-    // Animated pixel-arcade player starfighters
+    // Draw teammates first, then YOUR ship on top so you never lose sight of yourself!
     for (const p of st.players) {
-      this.drawShip(ctx, p, p.id === me.id, animFrame);
+      if (p.id !== me.id) this.drawShip(ctx, p, false, animFrame);
     }
+    this.drawShip(ctx, me, true, animFrame);
 
-    this.drawFx(ctx, me.flipped);
-    ctx.restore();
+    this.drawFx(ctx);
 
-    this.drawEdgeIndicators(ctx, st, me);
     if (st.waveBannerTimer > 0) {
       this.drawWaveBanner(ctx, st);
     }
@@ -530,11 +484,6 @@ export class GameRenderer {
       return r.life > 0;
     });
 
-    this.portals = this.portals.filter((p) => {
-      p.life -= dt;
-      return p.life > 0;
-    });
-
     this.floaters = this.floaters.filter((f) => {
       f.y -= 30 * dt;
       f.life -= dt;
@@ -542,9 +491,8 @@ export class GameRenderer {
     });
   }
 
-  drawBackdrop(ctx, st, me) {
+  drawBackdrop(ctx, st) {
     ctx.save();
-    // 8-bit scrolling starfield
     for (const s of this.stars) {
       ctx.fillStyle = s.color;
       ctx.globalAlpha = s.alpha;
@@ -552,88 +500,24 @@ export class GameRenderer {
     }
     ctx.globalAlpha = 1;
 
-    // Subtle arcade slot watermark ("P1".."P10")
-    ctx.fillStyle = 'rgba(0, 240, 255, 0.05)';
-    ctx.font = '700 84px "Press Start 2P", monospace';
+    // Subtle squad count watermark
+    ctx.fillStyle = 'rgba(0, 240, 255, 0.045)';
+    ctx.font = '700 58px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`P${me.slot + 1}`, CELL_W / 2, CELL_H * 0.48);
-
-    // Open-edge portal seams touching neighboring phones
-    const hasLeft = st.metrics.cols > 1 && (me.flipped ? me.col < st.metrics.cols - 1 : me.col > 0);
-    const hasRight = st.metrics.cols > 1 && (me.flipped ? me.col > 0 : me.col < st.metrics.cols - 1);
-    const hasTopNeighbor = st.metrics.layout === 'facing';
-
-    ctx.strokeStyle = 'rgba(0, 240, 255, 0.4)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([8, 10]);
-    if (hasLeft) {
-      ctx.beginPath();
-      ctx.moveTo(2, 0);
-      ctx.lineTo(2, CELL_H);
-      ctx.stroke();
-    }
-    if (hasRight) {
-      ctx.beginPath();
-      ctx.moveTo(CELL_W - 2, 0);
-      ctx.lineTo(CELL_W - 2, CELL_H);
-      ctx.stroke();
-    }
-    if (hasTopNeighbor) {
-      ctx.strokeStyle = 'rgba(255, 230, 0, 0.55)';
-      ctx.beginPath();
-      ctx.moveTo(0, 2);
-      ctx.lineTo(CELL_W, 2);
-      ctx.stroke();
-    }
+    ctx.fillText(`${st.players.length}P CO-OP`, CELL_W / 2, CELL_H * 0.46);
     ctx.restore();
   }
 
-  drawBoundaries(ctx, st) {
-    const m = st.metrics;
+  drawBoundaries(ctx) {
     ctx.save();
-
-    // Game Over Red arcade defense line
-    const bottomY = m.worldH - DEATH_LINE_MARGIN;
+    const bottomY = CELL_H - DEATH_LINE_MARGIN;
     ctx.strokeStyle = '#FF1E2D';
     ctx.lineWidth = 3;
     ctx.setLineDash([10, 8]);
     ctx.beginPath();
     ctx.moveTo(0, bottomY);
-    ctx.lineTo(m.worldW, bottomY);
-    ctx.stroke();
-
-    if (m.layout === 'facing') {
-      ctx.beginPath();
-      ctx.moveTo(0, DEATH_LINE_MARGIN);
-      ctx.lineTo(m.worldW, DEATH_LINE_MARGIN);
-      ctx.stroke();
-
-      // Waka Yellow Center Rift seam
-      ctx.strokeStyle = '#FFE600';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([12, 8]);
-      ctx.beginPath();
-      ctx.moveTo(0, m.riftY);
-      ctx.lineTo(m.worldW, m.riftY);
-      ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  drawAimGuide(ctx, me) {
-    const angle = me.flipped
-      ? Math.PI / 2 - me.aimAngle
-      : -Math.PI / 2 + me.aimAngle;
-    ctx.save();
-    ctx.strokeStyle = me.color;
-    ctx.globalAlpha = Math.abs(me.aimAngle) > 0.08 ? 0.5 : 0.18;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.moveTo(me.x, me.y);
-    ctx.lineTo(me.x + Math.cos(angle) * 270, me.y + Math.sin(angle) * 270);
+    ctx.lineTo(CELL_W, bottomY);
     ctx.stroke();
     ctx.restore();
   }
@@ -642,30 +526,22 @@ export class GameRenderer {
     ctx.save();
     ctx.translate(p.x, p.y);
 
-    const rot = p.flipped ? Math.PI - p.aimAngle : p.aimAngle;
-    ctx.rotate(rot);
-
     if (p.invuln && Math.floor(performance.now() / 65) % 2 === 0) {
       ctx.globalAlpha = 0.4;
     }
 
-    // Charge power aura (Waka Yellow stepped square)
-    if (p.chargePct > 0.05) {
-      const sz = 44 + p.chargePct * 14;
-      ctx.strokeStyle = '#FFE600';
-      ctx.lineWidth = 2.5;
-      ctx.globalAlpha = 0.7;
-      ctx.strokeRect(-sz / 2, -sz / 2, sz, sz);
-      ctx.globalAlpha = 1;
-    }
-
-    // Segmented pixel ammo bar directly beneath own fighter
+    // Crisp arcade highlight corner brackets around YOUR ship so you spot yourself instantly in 10P chaos
     if (isMe) {
-      const pct = Math.max(0, Math.min(1, p.ammo / Math.max(1, p.maxAmmo)));
-      ctx.fillStyle = 'rgba(7, 6, 13, 0.85)';
-      ctx.fillRect(-18, 22, 36, 5);
-      ctx.fillStyle = pct > 0.3 ? p.color : '#FF1E2D';
-      ctx.fillRect(-17, 23, Math.round(34 * pct), 3);
+      const b = 23;
+      const arm = 7;
+      ctx.strokeStyle = '#FFE600';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-b, -b + arm); ctx.lineTo(-b, -b); ctx.lineTo(-b + arm, -b);
+      ctx.moveTo(b - arm, -b); ctx.lineTo(b, -b); ctx.lineTo(b, -b + arm);
+      ctx.moveTo(-b, b - arm); ctx.lineTo(-b, b); ctx.lineTo(-b + arm, b);
+      ctx.moveTo(b - arm, b); ctx.lineTo(b, b); ctx.lineTo(b, b - arm);
+      ctx.stroke();
     }
 
     // Animated retro thruster flame
@@ -675,11 +551,30 @@ export class GameRenderer {
 
     // Pixel-art starfighter sprite
     const matrix = SHIP_SPRITES[p.shipId] || SHIP_SPRITES.square;
-    drawPixelMatrix(ctx, matrix, 5, {
+    drawPixelMatrix(ctx, matrix, 4.8, {
       1: p.color,
       2: '#FFFDF5',
       3: '#FFE600',
     });
+
+    // Player tag + own ammo gauge
+    if (isMe) {
+      const pct = Math.max(0, Math.min(1, p.ammo / Math.max(1, p.maxAmmo)));
+      ctx.fillStyle = 'rgba(7, 6, 13, 0.85)';
+      ctx.fillRect(-18, 26, 36, 4);
+      ctx.fillStyle = pct > 0.3 ? p.color : '#FF1E2D';
+      ctx.fillRect(-17, 27, Math.round(34 * pct), 2);
+      ctx.fillStyle = '#FFE600';
+      ctx.font = '700 8px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`P${p.slot + 1}`, 0, 40);
+    } else {
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = 0.9;
+      ctx.font = '700 8px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`P${p.slot + 1}`, 0, 32);
+    }
 
     ctx.restore();
   }
@@ -699,16 +594,12 @@ export class GameRenderer {
         3: primary,
       });
 
-      // Outer neon pixel lock frame showing vulnerable player color + slot #
       ctx.strokeStyle = primary;
       ctx.lineWidth = 3;
       ctx.strokeRect(-48, -32, 96, 64);
 
-      // Boss HP bar + vulnerable player badge
       const bw = 96;
       const hpPct = Math.max(0, e.hp / Math.max(1, e.maxHp));
-      ctx.save();
-      if (me.flipped) ctx.rotate(Math.PI);
       ctx.fillStyle = '#07060D';
       ctx.fillRect(-bw / 2, -46, bw, 9);
       ctx.strokeStyle = '#FFFDF5';
@@ -722,9 +613,7 @@ export class GameRenderer {
         ctx.textAlign = 'center';
         ctx.fillText(`BOSS [P${e.bossColorSlot}]`, 0, -52);
       }
-      ctx.restore();
     } else if (e.kind === 'spy') {
-      // Classic Arcade Neon Phantom Spy + stepped target brackets + P# label (colorblind-safe!)
       const matrix = ENEMY_SPRITES.spy[animFrame];
       drawPixelMatrix(ctx, matrix, 4.4, {
         1: primary,
@@ -739,14 +628,11 @@ export class GameRenderer {
       ctx.strokeRect(-br, -br, br * 2, br * 2);
       ctx.setLineDash([]);
 
-      ctx.save();
-      if (me.flipped) ctx.rotate(Math.PI);
       ctx.fillStyle = e.spyOwnerId === me.id ? '#FFE600' : '#FFFDF5';
       ctx.font = '700 9px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
       const label = e.spyOwnerId === me.id ? `BẮN! P${e.spySlot || ''}` : `P${e.spySlot || '?'}`;
       ctx.fillText(label, 0, -br - 5);
-      ctx.restore();
     } else if (e.kind === 'splitter') {
       const matrix = ENEMY_SPRITES.splitter[animFrame];
       drawPixelMatrix(ctx, matrix, 4.6, {
@@ -762,7 +648,6 @@ export class GameRenderer {
         3: '#FFE600',
       });
     } else if (e.kind === 'shard') {
-      // Flashing arcade energy diamond shard
       ctx.fillStyle = flash ? '#FFFDF5' : '#FF7A00';
       ctx.fillRect(-10, -10, 20, 20);
       ctx.fillStyle = '#FFE600';
@@ -775,24 +660,19 @@ export class GameRenderer {
       });
     }
 
-    // Mini arcade HP bar when damaged
     if (e.kind !== 'boss' && e.hp < e.maxHp) {
       const bw = e.r * 1.7;
       const pct = Math.max(0, e.hp / Math.max(1, e.maxHp));
-      ctx.save();
-      if (me.flipped) ctx.rotate(Math.PI);
       ctx.fillStyle = '#07060D';
       ctx.fillRect(-bw / 2, -e.r - 11, bw, 4);
       ctx.fillStyle = '#38FF7A';
       ctx.fillRect(-bw / 2, -e.r - 11, bw * pct, 4);
-      ctx.restore();
     }
 
     ctx.restore();
   }
 
-  drawFx(ctx, flipped) {
-    // Stepped arcade shockwave squares
+  drawFx(ctx) {
     for (const r of this.rings) {
       const t = 1 - r.life / r.maxLife;
       const radius = r.r + (r.maxR - r.r) * t;
@@ -804,21 +684,6 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Neon bezel portal flashes
-    for (const p of this.portals) {
-      const alpha = p.life / p.maxLife;
-      ctx.save();
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = alpha * 0.9;
-      if (p.axis === 'x') {
-        ctx.fillRect(p.x - 5, p.y - 28, 10, 56);
-      } else {
-        ctx.fillRect(p.x - 28, p.y - 5, 56, 10);
-      }
-      ctx.restore();
-    }
-
-    // Crisp pixel debris particles
     for (const p of this.particles) {
       ctx.save();
       ctx.fillStyle = p.color;
@@ -827,11 +692,9 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    // Arcade floating score/status callouts
     for (const f of this.floaters) {
       ctx.save();
       ctx.translate(f.x, f.y);
-      if (flipped) ctx.rotate(Math.PI);
       ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
       ctx.fillStyle = '#07060D';
       ctx.font = '700 11px "JetBrains Mono", monospace';
@@ -843,62 +706,23 @@ export class GameRenderer {
     }
   }
 
-  drawEdgeIndicators(ctx, st, me) {
-    const myViewX = me.col * CELL_W;
-    const myViewY = me.row * CELL_H;
-
-    for (const e of st.enemies) {
-      const isMySpy = e.spyOwnerId === me.id;
-      const isBoss = e.kind === 'boss';
-      if (!isMySpy && !isBoss) continue;
-
-      const insideX = e.x >= myViewX && e.x <= myViewX + CELL_W;
-      const insideY = e.y >= myViewY && e.y <= myViewY + CELL_H;
-      if (insideX && insideY) continue;
-
-      let dx = e.x - (myViewX + CELL_W / 2);
-      let dy = e.y - (myViewY + CELL_H / 2);
-      if (me.flipped) {
-        dx = -dx;
-        dy = -dy;
-      }
-
-      const edgeX = dx < -CELL_W * 0.45 ? 18 : dx > CELL_W * 0.45 ? CELL_W - 18 : Math.max(24, Math.min(CELL_W - 24, CELL_W / 2 + dx));
-      const edgeY = dy < -CELL_H * 0.45 ? 22 : Math.max(32, Math.min(CELL_H - 60, CELL_H / 2 + dy));
-
-      ctx.save();
-      ctx.translate(edgeX, edgeY);
-      ctx.fillStyle = isBoss ? '#FFE600' : me.color;
-      ctx.fillRect(-12, -12, 24, 24);
-      ctx.strokeStyle = '#07060D';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(-12, -12, 24, 24);
-      ctx.fillStyle = '#07060D';
-      ctx.font = '700 10px "Press Start 2P", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(isBoss ? 'B' : '!', 0, 1);
-      ctx.restore();
-    }
-  }
-
   drawWaveBanner(ctx, st) {
     const alpha = Math.min(1, st.waveBannerTimer / 0.5);
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.fillStyle = '#3B081B';
-    ctx.fillRect(20, CELL_H * 0.34, CELL_W - 40, 88);
+    ctx.fillRect(24, CELL_H * 0.34, CELL_W - 48, 90);
     ctx.strokeStyle = st.difficulty.isBossWave ? '#FFE600' : '#FF006E';
     ctx.lineWidth = 3;
-    ctx.strokeRect(20, CELL_H * 0.34, CELL_W - 40, 88);
+    ctx.strokeRect(24, CELL_H * 0.34, CELL_W - 48, 90);
 
     ctx.fillStyle = '#FFE600';
-    ctx.font = '700 18px "Press Start 2P", monospace';
+    ctx.font = '700 20px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(
       st.difficulty.isBossWave ? `BOSS WAVE ${st.wave}` : `STAGE ${st.wave}`,
       CELL_W / 2,
-      CELL_H * 0.34 + 36
+      CELL_H * 0.34 + 38
     );
 
     ctx.fillStyle = '#00F0FF';
@@ -906,7 +730,7 @@ export class GameRenderer {
     ctx.fillText(
       `${st.difficulty.tierLabel} · HP ×${st.difficulty.hpMult}`,
       CELL_W / 2,
-      CELL_H * 0.34 + 66
+      CELL_H * 0.34 + 68
     );
     ctx.restore();
   }

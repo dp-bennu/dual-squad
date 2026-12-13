@@ -78,7 +78,6 @@ export function createAppServer({ port = PORT, host = HOST } = {}) {
           roomManager.removePlayer(session.roomCode, session.playerId);
         }
         const { room, player } = roomManager.createRoom({
-          layout: msg.layout,
           hostName: msg.name,
           shipId: msg.shipId,
           ws: session.ws,
@@ -114,23 +113,6 @@ export function createAppServer({ port = PORT, host = HOST } = {}) {
       case 'update_choice': {
         if (!session.roomCode || !session.playerId) return;
         roomManager.updatePlayerChoice(session.roomCode, session.playerId, msg);
-        break;
-      }
-
-      case 'set_layout': {
-        if (!session.roomCode || !session.playerId) return;
-        roomManager.setLayout(session.roomCode, session.playerId, msg.layout);
-        break;
-      }
-
-      case 'reorder_slot': {
-        if (!session.roomCode || !session.playerId) return;
-        roomManager.reorderSlot(
-          session.roomCode,
-          session.playerId,
-          msg.targetPlayerId,
-          msg.direction
-        );
         break;
       }
 

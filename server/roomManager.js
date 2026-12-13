@@ -21,11 +21,11 @@ export class RoomManager {
     this.nextPlayerId = 1;
   }
 
-  createRoom({ layout = 'strip', hostName = 'Máy 1', shipId = 'square', ws = null } = {}) {
+  createRoom({ hostName = 'Máy 1', shipId = 'square', ws = null } = {}) {
     const code = generateRoomCode(this.rooms);
     const room = {
       code,
-      layout: layout === 'facing' ? 'facing' : 'strip',
+      layout: 'shared',
       hostId: null,
       players: new Map(),
       engine: null,
@@ -73,17 +73,17 @@ export class RoomManager {
       id,
       name: cleanName,
       slot,
-      col: slot,
+      col: 0,
       row: 0,
       flipped: false,
-      viewX: slot * CELL_W,
+      viewX: 0,
       viewY: 0,
       shipId: validShip,
       color,
       ready: false,
       connected: true,
       ws,
-      x: slot * CELL_W + CELL_W / 2,
+      x: CELL_W / 2,
       y: CELL_H * 0.8,
       aimAngle: 0,
       ammo: 10,
@@ -94,7 +94,7 @@ export class RoomManager {
       chargeTime: 0,
       invulnTimer: 0,
       kills: 0,
-      crossKills: 0,
+      assistKills: 0,
       spyKills: 0,
       damageDealt: 0,
       input: {
@@ -172,30 +172,6 @@ export class RoomManager {
         this.rooms.delete(code);
       }
     }
-  }
-
-  setLayout(code, playerId, layout) {
-    const room = this.getRoom(code);
-    if (!room || room.hostId !== playerId || room.engine.state === 'playing') return;
-    room.layout = layout === 'facing' ? 'facing' : 'strip';
-    room.engine.assignSlotGeometry();
-    this.broadcastLobby(room);
-  }
-
-  reorderSlot(code, playerId, targetPlayerId, direction) {
-    const room = this.getRoom(code);
-    if (!room || room.hostId !== playerId || room.engine.state === 'playing') return;
-    const list = room.engine.getActivePlayers();
-    const idx = list.findIndex((p) => p.id === targetPlayerId);
-    if (idx === -1) return;
-    const swapIdx = idx + (direction < 0 ? -1 : 1);
-    if (swapIdx < 0 || swapIdx >= list.length) return;
-
-    const tmpSlot = list[idx].slot;
-    list[idx].slot = list[swapIdx].slot;
-    list[swapIdx].slot = tmpSlot;
-    room.engine.assignSlotGeometry();
-    this.broadcastLobby(room);
   }
 
   updatePlayerChoice(code, playerId, { shipId, name, ready, bot }) {

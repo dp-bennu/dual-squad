@@ -21,10 +21,10 @@ npm start
 - Chế độ giả lập nhiều điện thoại ngay trên 1 trình duyệt: `/sim`.
 - Chạy kiểm thử tự động: `npm test`.
 
-## Hai bố cục xếp điện thoại
+## Chiến trường chung & Điều khiển tối giản
 
-- **1 Hàng Ngang (`1 × N`):** Xếp tối đa 10 điện thoại nối tiếp cạnh nhau từ trái sang phải. Đạn & địch bay xuyên mép trái/phải.
-- **2 Hàng Đối Diện (`2 × K`):** Xếp 2 hàng chụm đầu vào **Khe Nứt Trung Tâm** (hàng trên tự xoay 180°), mở rộng mô hình DUAL gốc lên tối đa **5 vs 5 tổ đội**.
+- **Chung màn hình, chung quái (1–10 máy):** Tất cả thành viên bay trên cùng một chiến trường đồng bộ theo thời gian thực để phối hợp tập trung hỏa lực, phá **Điệp viên khóa màu**, hạ **Boss** và ghi điểm **Yểm trợ đồng đội (+25%)** khi bắn cứu địch áp sát đồng đội.
+- **Tự động bắn & Nghiêng máy:** Tàu luôn tự động khai hỏa thẳng phía trước (`0°`), trên điện thoại chỉ cần nghiêng máy để lách đạn và chọn vị trí (có nút `CÂN BẰNG` để đặt lại góc cầm máy).
 
 ## Hệ thống Độ Khó Động (1 → 10 Máy)
 

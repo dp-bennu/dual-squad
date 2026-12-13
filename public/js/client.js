@@ -15,8 +15,6 @@ const el = {
 
   // Home controls
   playerNameInput: document.getElementById('playerNameInput'),
-  createLayoutStrip: document.getElementById('createLayoutStrip'),
-  createLayoutFacing: document.getElementById('createLayoutFacing'),
   createRoomBtn: document.getElementById('createRoomBtn'),
   joinCodeInput: document.getElementById('joinCodeInput'),
   joinRoomBtn: document.getElementById('joinRoomBtn'),
@@ -33,9 +31,6 @@ const el = {
   qrContainer: document.getElementById('qrContainer'),
   playerCountBadge: document.getElementById('playerCountBadge'),
   formationBoard: document.getElementById('formationBoard'),
-  lobbyLayoutToggle: document.getElementById('lobbyLayoutToggle'),
-  lobbyLayoutStrip: document.getElementById('lobbyLayoutStrip'),
-  lobbyLayoutFacing: document.getElementById('lobbyLayoutFacing'),
   tierBadge: document.getElementById('tierBadge'),
   diffSummaryGrid: document.getElementById('diffSummaryGrid'),
   diffTierDesc: document.getElementById('diffTierDesc'),
@@ -62,7 +57,7 @@ const el = {
   // Game Over
   finalWave: document.getElementById('finalWave'),
   finalScore: document.getElementById('finalScore'),
-  finalCrossKills: document.getElementById('finalCrossKills'),
+  finalAssistKills: document.getElementById('finalAssistKills'),
   finalSpyKills: document.getElementById('finalSpyKills'),
   finalScoreboard: document.getElementById('finalScoreboard'),
   rematchBtn: document.getElementById('rematchBtn'),
@@ -73,7 +68,6 @@ let ws = null;
 let myPlayerId = null;
 let currentRoomCode = null;
 let currentLobby = null;
-let selectedHomeLayout = params.get('layout') === 'facing' ? 'facing' : 'strip';
 let lanBaseUrl = window.location.origin;
 let isReady = false;
 let gameOverShown = false;
@@ -278,14 +272,8 @@ function renderLobby(lobby) {
   el.roomCodeDisplay.textContent = lobby.code;
   el.playerCountBadge.textContent = `${lobby.players.length} / ${lobby.maxPlayers} MÁY`;
 
-  // Layout controls (host can toggle)
-  el.lobbyLayoutStrip.classList.toggle('active', lobby.layout === 'strip');
-  el.lobbyLayoutFacing.classList.toggle('active', lobby.layout === 'facing');
-  el.lobbyLayoutStrip.disabled = !amHost;
-  el.lobbyLayoutFacing.disabled = !amHost;
-
-  // Render physical phone formation diagram
-  renderFormation(lobby, amHost);
+  // Render squad roster sharing the same battlefield
+  renderFormation(lobby);
 
   // Live dynamic difficulty scaling preview
   const d = lobby.difficultyPreview;
@@ -390,49 +378,21 @@ function shipPreviewSvg(shipId, color) {
   return `<svg width="21" height="18" viewBox="0 0 21 18" shape-rendering="crispEdges">${rects}</svg>`;
 }
 
-function renderFormation(lobby, amHost) {
+function renderFormation(lobby) {
   const renderSlot = (p) => {
     const isMe = p.id === myPlayerId;
     return `
-      <div class="phone-slot ${isMe ? 'is-me' : ''} ${p.flipped ? 'flipped' : ''}" style="border-color: ${p.color}">
-        <span class="slot-index">P${p.slot + 1}${p.flipped ? ' 180' : ''}</span>
-        <div class="slot-dot" style="background: ${p.color}"></div>
+      <div class="phone-slot ${isMe ? 'is-me' : ''}" style="border-color: ${p.color}">
+        <span class="slot-index">P${p.slot + 1}</span>
+        <span class="ship-sprite-preview" aria-hidden="true">${shipPreviewSvg(p.shipId, p.color)}</span>
         <span class="slot-name">${escapeHtml(p.name)}</span>
         <span class="slot-meta">${p.shipId.toUpperCase()}${p.isHost ? ' [HOST]' : ''}</span>
-        ${
-          amHost && lobby.players.length > 1
-            ? `<div class="slot-controls">
-                <button type="button" class="slot-btn" aria-label="Dịch trái" data-move="-1" data-pid="${p.id}">&lt;</button>
-                <button type="button" class="slot-btn" aria-label="Dịch phải" data-move="1" data-pid="${p.id}">&gt;</button>
-              </div>`
-            : ''
-        }
       </div>`;
   };
 
-  if (lobby.layout === 'facing' && lobby.players.length >= 2) {
-    const topRow = lobby.players.filter((p) => p.row === 0);
-    const bottomRow = lobby.players.filter((p) => p.row === 1);
-    el.formationBoard.innerHTML = `
-      <div class="formation-row">${topRow.map(renderSlot).join('')}</div>
-      <div class="rift-divider">KHE NỨT TRUNG TÂM · XẾP ĐẦU MÁY CHẠM NHAU</div>
-      <div class="formation-row">${bottomRow.map(renderSlot).join('')}</div>
-    `;
-  } else {
-    el.formationBoard.innerHTML = `
-      <div class="formation-row">${lobby.players.map(renderSlot).join('')}</div>
-    `;
-  }
-
-  el.formationBoard.querySelectorAll('[data-move]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      send({
-        type: 'reorder_slot',
-        targetPlayerId: btn.dataset.pid,
-        direction: Number(btn.dataset.move),
-      });
-    });
-  });
+  el.formationBoard.innerHTML = `
+    <div class="formation-row">${lobby.players.map(renderSlot).join('')}</div>
+  `;
 }
 
 function updateHud(st) {
@@ -450,7 +410,7 @@ function updateHud(st) {
 function showGameOver(st) {
   el.finalWave.textContent = `Wave ${st.wave}`;
   el.finalScore.textContent = st.score.toLocaleString('vi-VN');
-  el.finalCrossKills.textContent = String(st.crossScreenKills);
+  el.finalAssistKills.textContent = String(st.assistKills ?? 0);
   el.finalSpyKills.textContent = String(st.spyKills);
 
   const sorted = [...st.players].sort((a, b) => b.kills - a.kills);
@@ -462,7 +422,7 @@ function showGameOver(st) {
           <span class="slot-dot" style="width:12px;height:12px;background:${p.color}"></span>
           <strong>#${p.slot + 1} ${escapeHtml(p.name)}</strong>
         </div>
-        <span>${p.kills} hạ · ${p.crossKills} chi viện</span>
+        <span>${p.kills} hạ · ${p.assistKills ?? 0} yểm trợ</span>
       </div>`
     )
     .join('');
@@ -485,18 +445,6 @@ function escapeHtml(str) {
 
 // ==================== UI EVENT WIRING ====================
 
-el.createLayoutStrip.addEventListener('click', () => {
-  selectedHomeLayout = 'strip';
-  el.createLayoutStrip.classList.add('active');
-  el.createLayoutFacing.classList.remove('active');
-});
-
-el.createLayoutFacing.addEventListener('click', () => {
-  selectedHomeLayout = 'facing';
-  el.createLayoutFacing.classList.add('active');
-  el.createLayoutStrip.classList.remove('active');
-});
-
 el.createRoomBtn.addEventListener('click', () => {
   sound.unlock();
   showError(el.homeError, null);
@@ -504,7 +452,7 @@ el.createRoomBtn.addEventListener('click', () => {
   setInitProgress(33, '1/3 Đang kết nối máy chủ Wi-Fi...', true);
   connectWs(() => {
     setInitProgress(66, '2/3 Đang khởi tạo mã phòng...', true);
-    send({ type: 'create_room', name, layout: selectedHomeLayout, shipId: 'square' });
+    send({ type: 'create_room', name, shipId: 'square' });
   });
 });
 
@@ -523,9 +471,6 @@ el.joinRoomBtn.addEventListener('click', () => {
     send({ type: 'join_room', code, name, shipId: 'square' });
   });
 });
-
-el.lobbyLayoutStrip.addEventListener('click', () => send({ type: 'set_layout', layout: 'strip' }));
-el.lobbyLayoutFacing.addEventListener('click', () => send({ type: 'set_layout', layout: 'facing' }));
 
 el.toggleScalingTableBtn.addEventListener('click', () => {
   el.scalingTableWrap.classList.toggle('hidden');

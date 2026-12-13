@@ -5,7 +5,6 @@ import { createTransport } from './transport.js';
 const SHIP_ROTATION = ['square', 'triangle', 'cross', 'chevron', 'circle', 'hexagon', 'kite', 'star'];
 
 const countSelect = document.getElementById('simCountSelect');
-const layoutSelect = document.getElementById('simLayoutSelect');
 const autoBotCheck = document.getElementById('simAutoBot');
 const launchBtn = document.getElementById('simLaunchBtn');
 const startMatchBtn = document.getElementById('simStartMatchBtn');
@@ -28,13 +27,13 @@ function setSimProgress(pct, text, ready = false) {
   simStatusBar.style.width = `${pct}%`;
 }
 
-function buildPhoneFrame(index, code, layout, isBot, flipped) {
+function buildPhoneFrame(index, code, isBot) {
   const frame = document.createElement('div');
-  frame.className = `sim-phone-frame${flipped ? ' flipped-frame' : ''}`;
+  frame.className = 'sim-phone-frame';
 
   const label = document.createElement('div');
   label.className = 'sim-phone-label';
-  label.innerHTML = `<span>MÁY #${index + 1}${flipped ? ' (QUAY 180°)' : ''}</span><span>${isBot ? 'BOT' : 'BẠN ĐIỀU KHIỂN'}</span>`;
+  label.innerHTML = `<span>MÁY #${index + 1}</span><span>${isBot ? 'BOT' : 'BẠN ĐIỀU KHIỂN'}</span>`;
 
   const ship = SHIP_ROTATION[index % SHIP_ROTATION.length];
   const iframe = document.createElement('iframe');
@@ -66,7 +65,6 @@ function launchSimulation() {
   launchBtn.disabled = true;
 
   targetCount = Number(countSelect.value) || 4;
-  const layout = layoutSelect.value === 'facing' ? 'facing' : 'strip';
   const useBotsForOthers = autoBotCheck.checked;
   currentCode = null;
   transportMode = 'ws';
@@ -83,13 +81,12 @@ function launchSimulation() {
       transportMode = mode;
       setSimProgress(
         30,
-        `2/3 Đang khởi tạo phòng cho ${targetCount} máy (${mode === 'http' ? 'HTTP Sync' : 'WebSocket'})...`,
+        `2/3 Đang khởi tạo phòng chung chiến trường cho ${targetCount} máy (${mode === 'http' ? 'HTTP Sync' : 'WebSocket'})...`,
         false
       );
       tr.send({
         type: 'create_room',
         name: 'Bootstrap',
-        layout,
         shipId: 'square',
       });
     },
@@ -107,7 +104,7 @@ function launchSimulation() {
           `3/3 Đã tạo phòng ${currentCode} — Đang kết nối máy ảo (0/${targetCount})...`,
           false
         );
-        mountPhones(targetCount, currentCode, layout, useBotsForOthers);
+        mountPhones(targetCount, currentCode, useBotsForOthers);
       } else if (msg.type === 'lobby' && msg.players.length >= 2 && tr.isOpen()) {
         // Transfer host cleanly to Phone #1 and close bootstrap session
         tr.close();
@@ -128,7 +125,7 @@ window.addEventListener('message', (ev) => {
   const modeTag = transportMode === 'http' ? ' · HTTP Sync' : '';
 
   if (data.state === 'playing') {
-    setSimProgress(100, `ĐANG CHIẾN ĐẤU · Phòng ${currentCode} (${connected}/${targetCount} máy${modeTag})`, true);
+    setSimProgress(100, `ĐANG CHIẾN ĐẤU CHUNG MÀN HÌNH · Phòng ${currentCode} (${connected}/${targetCount} máy${modeTag})`, true);
     return;
   }
 
@@ -150,40 +147,15 @@ window.addEventListener('message', (ev) => {
   }
 });
 
-function mountPhones(count, code, layout, useBotsForOthers) {
+function mountPhones(count, code, useBotsForOthers) {
   stage.innerHTML = '';
-
-  if (layout === 'facing' && count >= 2) {
-    const topRow = document.createElement('div');
-    topRow.className = 'sim-row';
-    const divider = document.createElement('div');
-    divider.className = 'rift-divider';
-    divider.style.width = '100%';
-    divider.style.maxWidth = '1100px';
-    divider.textContent = 'KHE NỨT TRUNG TÂM · ĐẠN & ĐỊCH BAY XUYÊN GIỮA 2 HÀNG';
-    const bottomRow = document.createElement('div');
-    bottomRow.className = 'sim-row';
-
-    for (let i = 0; i < count; i += 1) {
-      const isTop = i % 2 === 1;
-      const isBot = i > 0 && useBotsForOthers;
-      const frame = buildPhoneFrame(i, code, layout, isBot, isTop);
-      if (isTop) topRow.appendChild(frame);
-      else bottomRow.appendChild(frame);
-    }
-
-    stage.appendChild(topRow);
-    stage.appendChild(divider);
-    stage.appendChild(bottomRow);
-  } else {
-    const row = document.createElement('div');
-    row.className = 'sim-row';
-    for (let i = 0; i < count; i += 1) {
-      const isBot = i > 0 && useBotsForOthers;
-      row.appendChild(buildPhoneFrame(i, code, layout, isBot, false));
-    }
-    stage.appendChild(row);
+  const row = document.createElement('div');
+  row.className = 'sim-row';
+  for (let i = 0; i < count; i += 1) {
+    const isBot = i > 0 && useBotsForOthers;
+    row.appendChild(buildPhoneFrame(i, code, isBot));
   }
+  stage.appendChild(row);
 }
 
 startMatchBtn.addEventListener('click', () => {
