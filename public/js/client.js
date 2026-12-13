@@ -179,7 +179,12 @@ async function refreshQr(roomCode) {
   } catch {
     // ignore
   }
-  if (el.lanUrlDisplay) el.lanUrlDisplay.textContent = joinUrl;
+  const isPrivatePreview = /\.usercontent\.goog$/i.test(window.location.hostname);
+  if (el.lanUrlDisplay) {
+    el.lanUrlDisplay.textContent = isPrivatePreview
+      ? 'KHUNG PREVIEW RIÊNG TƯ (máy khác không quét QR được) — Hãy mở link .onrender.com trên Render!'
+      : joinUrl;
+  }
 }
 
 function connectWs(onOpenAction) {
