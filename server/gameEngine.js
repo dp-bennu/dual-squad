@@ -343,7 +343,7 @@ export class GameEngine {
     const dx = targetWorld.x - p.x;
     const dy = targetWorld.y - p.y;
     const dist = Math.hypot(dx, dy);
-    const maxStep = spec.speed * dt * 1.65;
+    const maxStep = spec.speed * dt * 1.15;
     if (dist > 1) {
       const move = Math.min(dist, maxStep);
       p.x += (dx / dist) * move;

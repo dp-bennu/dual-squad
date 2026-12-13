@@ -51,12 +51,12 @@ export class InputController {
 
       const dx = gx - this.baseGamma;
       const dy = gy - this.baseBeta;
-      const rawX = Math.max(0.06, Math.min(0.94, 0.5 + dx / 26));
-      const rawY = Math.max(0.42, Math.min(0.92, 0.8 + dy / 34));
+      const rawX = Math.max(0.06, Math.min(0.94, 0.5 + dx / 34));
+      const rawY = Math.max(0.42, Math.min(0.92, 0.8 + dy / 44));
 
-      // Gentle low-pass smoothing to remove hand micro-jitter
-      this.smoothX += (rawX - this.smoothX) * 0.35;
-      this.smoothY += (rawY - this.smoothY) * 0.35;
+      // Gentle low-pass smoothing for calmer tilt movement
+      this.smoothX += (rawX - this.smoothX) * 0.22;
+      this.smoothY += (rawY - this.smoothY) * 0.22;
 
       this.state.targetX = this.smoothX;
       this.state.targetY = this.smoothY;
