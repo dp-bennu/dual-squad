@@ -80,6 +80,7 @@ export function createAppServer({ port = PORT, host = HOST } = {}) {
         const { room, player } = roomManager.createRoom({
           hostName: msg.name,
           shipId: msg.shipId,
+          mode: msg.mode,
           ws: session.ws,
         });
         session.roomCode = room.code;
@@ -113,6 +114,12 @@ export function createAppServer({ port = PORT, host = HOST } = {}) {
       case 'update_choice': {
         if (!session.roomCode || !session.playerId) return;
         roomManager.updatePlayerChoice(session.roomCode, session.playerId, msg);
+        break;
+      }
+
+      case 'set_mode': {
+        if (!session.roomCode || !session.playerId) return;
+        roomManager.setMode(session.roomCode, session.playerId, msg.mode);
         break;
       }
 

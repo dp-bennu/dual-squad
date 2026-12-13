@@ -5,6 +5,7 @@ import { createTransport } from './transport.js';
 const SHIP_ROTATION = ['square', 'triangle', 'cross', 'chevron', 'circle', 'hexagon', 'kite', 'star'];
 
 const countSelect = document.getElementById('simCountSelect');
+const modeSelect = document.getElementById('simModeSelect');
 const autoBotCheck = document.getElementById('simAutoBot');
 const launchBtn = document.getElementById('simLaunchBtn');
 const startMatchBtn = document.getElementById('simStartMatchBtn');
@@ -87,6 +88,7 @@ function launchSimulation() {
       tr.send({
         type: 'create_room',
         name: 'Bootstrap',
+        mode: modeSelect?.value === 'versus' ? 'versus' : 'coop',
         shipId: 'square',
       });
     },

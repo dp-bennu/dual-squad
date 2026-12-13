@@ -77,7 +77,7 @@ export class InputController {
       this.sound.unlock();
       if (!this.state.charging) {
         this.state.charging = true;
-        this.state.firing = false;
+        this.state.firing = true;
         this.state.releaseCharge = false;
         this.emit(true);
       }
@@ -104,7 +104,7 @@ export class InputController {
         e.preventDefault();
         this.sound.unlock();
         this.state.charging = true;
-        this.state.firing = false;
+        this.state.firing = true;
         this.emit(true);
         return;
       }

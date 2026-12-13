@@ -403,8 +403,9 @@ export class GameRenderer {
     ctx.lineWidth = 2;
     ctx.strokeRect(1, 1, CELL_W - 2, CELL_H - 2);
 
+    const isVersus = st.mode === 'versus';
     this.drawBackdrop(ctx, st);
-    this.drawBoundaries(ctx);
+    this.drawBoundaries(ctx, st);
 
     // All squad laser bolts (teammates slightly softer so your own stream stays clear)
     for (const b of st.bullets) {
@@ -445,11 +446,11 @@ export class GameRenderer {
       this.drawEnemy(ctx, e, ex, ey, me, animFrame);
     }
 
-    // Draw teammates first, then YOUR ship on top so you never lose sight of yourself!
+    // Draw other players first, then YOUR ship on top so you never lose sight of yourself!
     for (const p of st.players) {
-      if (p.id !== me.id) this.drawShip(ctx, p, false, animFrame);
+      if (p.id !== me.id) this.drawShip(ctx, p, false, animFrame, isVersus);
     }
-    this.drawShip(ctx, me, true, animFrame);
+    this.drawShip(ctx, me, true, animFrame, isVersus);
 
     this.drawFx(ctx);
 
@@ -501,16 +502,40 @@ export class GameRenderer {
     ctx.globalAlpha = 1;
 
     // Subtle squad count watermark
-    ctx.fillStyle = 'rgba(0, 240, 255, 0.045)';
-    ctx.font = '700 58px "Press Start 2P", monospace';
+    ctx.fillStyle = st.mode === 'versus' ? 'rgba(255, 0, 110, 0.06)' : 'rgba(0, 240, 255, 0.045)';
+    ctx.font = '700 48px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${st.players.length}P CO-OP`, CELL_W / 2, CELL_H * 0.46);
+    ctx.fillText(
+      st.mode === 'versus' ? 'PVP VERSUS' : `${st.players.length}P CO-OP`,
+      CELL_W / 2,
+      CELL_H * 0.46
+    );
     ctx.restore();
   }
 
-  drawBoundaries(ctx) {
+  drawBoundaries(ctx, st) {
     ctx.save();
+    if (st?.mode === 'versus') {
+      const midY = CELL_H / 2;
+      ctx.strokeStyle = '#FF006E';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(CELL_W, midY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255, 0, 110, 0.7)';
+      ctx.font = '700 9px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('PHE ĐỎ ▲', CELL_W / 2, midY - 10);
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.7)';
+      ctx.fillText('PHE XANH ▼', CELL_W / 2, midY + 18);
+      ctx.restore();
+      return;
+    }
+
     const bottomY = CELL_H - DEATH_LINE_MARGIN;
     ctx.strokeStyle = '#FF1E2D';
     ctx.lineWidth = 3;
@@ -522,15 +547,29 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  drawShip(ctx, p, isMe, animFrame) {
+  drawShip(ctx, p, isMe, animFrame, isVersus = false) {
     ctx.save();
     ctx.translate(p.x, p.y);
+
+    if (p.respawnTimer > 0) {
+      ctx.strokeStyle = p.color;
+      ctx.globalAlpha = 0.5;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeRect(-16, -16, 32, 32);
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#FFE600';
+      ctx.font = '700 8px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${p.respawnTimer}s`, 0, 4);
+      ctx.restore();
+      return;
+    }
 
     if (p.invuln && Math.floor(performance.now() / 65) % 2 === 0) {
       ctx.globalAlpha = 0.4;
     }
 
-    // Crisp arcade highlight corner brackets around YOUR ship so you spot yourself instantly in 10P chaos
+    // Crisp arcade highlight corner brackets around YOUR ship so you spot yourself instantly
     if (isMe) {
       const b = 23;
       const arm = 7;
@@ -542,6 +581,12 @@ export class GameRenderer {
       ctx.moveTo(-b, b - arm); ctx.lineTo(-b, b); ctx.lineTo(-b + arm, b);
       ctx.moveTo(b - arm, b); ctx.lineTo(b, b); ctx.lineTo(b, b - arm);
       ctx.stroke();
+    }
+
+    // Rotate Team B ship downward in Versus mode
+    ctx.save();
+    if (isVersus && p.team === 'B') {
+      ctx.rotate(Math.PI);
     }
 
     // Animated retro thruster flame
@@ -556,6 +601,7 @@ export class GameRenderer {
       2: '#FFFDF5',
       3: '#FFE600',
     });
+    ctx.restore();
 
     // Hold-to-charge special aura (3 tiers)
     if (p.chargePct > 0) {
@@ -573,6 +619,15 @@ export class GameRenderer {
           p.chargePct >= 0.85 ? 'ĐẠI PHÁO!' : p.chargePct >= 0.5 ? 'SIÊU ĐẠN' : 'TỤ LỰC';
         ctx.fillText(tag, 0, -auraR - 6);
       }
+    }
+
+    // Per-ship HP bar in Versus mode
+    if (isVersus) {
+      const hpPct = Math.max(0, Math.min(1, (p.hp ?? 100) / Math.max(1, p.maxHp ?? 100)));
+      ctx.fillStyle = 'rgba(7, 6, 13, 0.85)';
+      ctx.fillRect(-18, -26, 36, 5);
+      ctx.fillStyle = p.team === 'B' ? '#FF1E2D' : '#38FF7A';
+      ctx.fillRect(-17, -25, Math.round(34 * hpPct), 3);
     }
 
     // Player tag + own ammo / reload gauge

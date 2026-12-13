@@ -27,6 +27,7 @@ function distPointToSegmentSq(px, py, ax, ay, bx, by) {
 export class GameEngine {
   constructor(room) {
     this.room = room;
+    this.mode = room?.mode === 'versus' ? 'versus' : 'coop';
     this.state = 'lobby'; // 'lobby' | 'playing' | 'gameover'
     this.wave = 1;
     this.score = 0;
@@ -39,6 +40,11 @@ export class GameEngine {
     this.difficulty = computeWaveDifficulty(1, 1);
     this.teamMaxHp = this.difficulty.teamMaxHp;
     this.teamHp = this.teamMaxHp;
+    this.teamAMaxHp = 100;
+    this.teamAHp = 100;
+    this.teamBMaxHp = 100;
+    this.teamBHp = 100;
+    this.winnerTeam = null;
 
     this.bullets = [];
     this.enemies = [];
@@ -73,8 +79,10 @@ export class GameEngine {
 
   assignSlotGeometry() {
     const players = this.getActivePlayers();
+    const isVersus = this.room?.mode === 'versus';
     players.forEach((p, idx) => {
       p.slot = idx;
+      p.team = isVersus && idx % 2 === 1 ? 'B' : 'A';
       p.row = 0;
       p.col = 0;
       p.flipped = false;
@@ -88,6 +96,7 @@ export class GameEngine {
     const players = this.getActivePlayers();
     if (players.length === 0) return false;
 
+    this.mode = this.room?.mode === 'versus' ? 'versus' : 'coop';
     this.assignSlotGeometry();
     this.state = 'playing';
     this.wave = 1;
@@ -97,6 +106,7 @@ export class GameEngine {
     this.spyKills = 0;
     this.bossesDefeated = 0;
     this.elapsedSec = 0;
+    this.winnerTeam = null;
 
     this.bullets = [];
     this.enemies = [];
@@ -108,7 +118,15 @@ export class GameEngine {
     this.teamMaxHp = this.difficulty.teamMaxHp;
     this.teamHp = this.teamMaxHp;
 
-    // Spread all squad ships cleanly across the shared battlefield
+    const teamACount = Math.max(1, players.filter((p) => p.team === 'A').length);
+    const teamBCount = Math.max(1, players.filter((p) => p.team === 'B').length);
+    this.teamAMaxHp = teamACount * 200;
+    this.teamAHp = this.teamAMaxHp;
+    this.teamBMaxHp = teamBCount * 200;
+    this.teamBHp = this.teamBMaxHp;
+
+    let idxA = 0;
+    let idxB = 0;
     players.forEach((p, idx) => {
       const spec = getShipSpec(p.shipId);
       p.maxHp = spec.health;
@@ -118,14 +136,30 @@ export class GameEngine {
       p.fireTimer = 0;
       p.chargeTime = 0;
       p.reloading = false;
+      p.respawnTimer = 0;
       p.invulnTimer = 1.5;
       p.kills = 0;
       p.assistKills = 0;
       p.spyKills = 0;
       p.damageDealt = 0;
 
-      const startNormX = (idx + 1) / (players.length + 1);
-      const startNormY = players.length > 5 && idx % 2 === 1 ? 0.72 : 0.82;
+      let startNormX;
+      let startNormY;
+      if (this.mode === 'versus') {
+        if (p.team === 'B') {
+          startNormX = (idxB + 1) / (teamBCount + 1);
+          startNormY = 0.18;
+          idxB += 1;
+        } else {
+          startNormX = (idxA + 1) / (teamACount + 1);
+          startNormY = 0.82;
+          idxA += 1;
+        }
+      } else {
+        startNormX = (idx + 1) / (players.length + 1);
+        startNormY = players.length > 5 && idx % 2 === 1 ? 0.72 : 0.82;
+      }
+
       p.input.targetX = startNormX;
       p.input.targetY = startNormY;
       p.input.firing = true;
@@ -135,13 +169,25 @@ export class GameEngine {
       p.y = worldPos.y;
     });
 
-    this.beginWave(1);
+    if (this.mode === 'coop') {
+      this.beginWave(1);
+    } else {
+      this.waveBannerTimer = 2.0;
+    }
     return true;
   }
 
-  localToWorld(_player, localX, localY) {
+  localToWorld(player, localX, localY) {
     const lx = Math.max(0.05, Math.min(0.95, localX));
-    const ly = Math.max(0.36, Math.min(0.92, localY));
+    let ly;
+    if (this.mode === 'versus') {
+      ly =
+        player?.team === 'B'
+          ? Math.max(0.08, Math.min(0.45, localY))
+          : Math.max(0.55, Math.min(0.92, localY));
+    } else {
+      ly = Math.max(0.36, Math.min(0.92, localY));
+    }
     return {
       x: lx * CELL_W,
       y: ly * CELL_H,
@@ -264,10 +310,38 @@ export class GameEngine {
     }
 
     for (const p of players) {
+      if (p.respawnTimer > 0) {
+        p.respawnTimer = Math.max(0, p.respawnTimer - dt);
+        if (p.respawnTimer === 0) {
+          const spec = getShipSpec(p.shipId);
+          p.hp = spec.health;
+          p.maxHp = spec.health;
+          p.ammo = spec.maxAmmo;
+          p.reloading = false;
+          p.invulnTimer = 1.6;
+        }
+        continue;
+      }
       if (p.input.bot) {
-        this.runBotAI(p, players);
+        if (this.mode === 'versus') {
+          this.runVersusBotAI(p, players);
+        } else {
+          this.runBotAI(p, players);
+        }
       }
       this.updatePlayer(p, dt);
+    }
+
+    if (this.mode === 'versus') {
+      this.updateVersusBullets(dt, metrics, players);
+      if (this.teamAHp <= 0 || this.teamBHp <= 0) {
+        this.teamAHp = Math.max(0, this.teamAHp);
+        this.teamBHp = Math.max(0, this.teamBHp);
+        this.winnerTeam = this.teamAHp > this.teamBHp ? 'A' : 'B';
+        this.state = 'gameover';
+        this.pushEvent({ kind: 'game_over', wave: this.wave, score: this.score });
+      }
+      return;
     }
 
     this.updateSpawning(dt, metrics, players);
@@ -292,6 +366,29 @@ export class GameEngine {
         this.beginWave(this.wave + 1);
       }
     }
+  }
+
+  runVersusBotAI(player, players) {
+    const foes = players.filter((o) => o.team !== player.team && o.respawnTimer <= 0);
+    let target = null;
+    let bestDist = Infinity;
+    for (const f of foes) {
+      const d = Math.abs(f.x - player.x) + Math.abs(f.y - player.y) * 0.25;
+      if (d < bestDist) {
+        bestDist = d;
+        target = f;
+      }
+    }
+    const dodge = Math.sin(this.elapsedSec * 2.4 + player.slot * 1.7) * 0.08;
+    if (target) {
+      player.input.targetX = Math.max(0.08, Math.min(0.92, target.x / CELL_W + dodge));
+    } else {
+      player.input.targetX = 0.5 + dodge;
+    }
+    player.input.targetY = player.team === 'B' ? 0.18 : 0.82;
+    player.input.aimAngle = 0;
+    player.input.firing = true;
+    player.input.charging = false;
   }
 
   runBotAI(player, players) {
@@ -352,7 +449,14 @@ export class GameEngine {
     }
 
     p.x = Math.max(24, Math.min(CELL_W - 24, p.x));
-    p.y = Math.max(CELL_H * 0.36, Math.min(CELL_H - 46, p.y));
+    if (this.mode === 'versus') {
+      p.y =
+        p.team === 'B'
+          ? Math.max(46, Math.min(CELL_H * 0.45, p.y))
+          : Math.max(CELL_H * 0.55, Math.min(CELL_H - 46, p.y));
+    } else {
+      p.y = Math.max(CELL_H * 0.36, Math.min(CELL_H - 46, p.y));
+    }
     p.aimAngle = 0;
 
     if (p.ammo >= p.maxAmmo) {
@@ -373,8 +477,12 @@ export class GameEngine {
         this.fireBullet(p, spec, 0);
       }
       p.chargeTime = 0;
-    } else if (p.input.firing && !p.input.charging && !p.reloading && p.fireTimer <= 0 && p.ammo >= 1) {
-      this.fireBullet(p, spec, 0);
+    } else if (p.input.firing && !p.reloading && p.fireTimer <= 0) {
+      // Merged Fire + Charge: keep firing normal shots while charging, reserving CHARGE_AMMO_COST for release
+      const minAmmoNeeded = p.input.charging ? CHARGE_AMMO_COST + 1 : 1;
+      if (p.ammo >= minAmmoNeeded) {
+        this.fireBullet(p, spec, 0);
+      }
     }
   }
 
@@ -397,7 +505,7 @@ export class GameEngine {
     }
     player.fireTimer = spec.fireCooldown * (isCharged ? 1.35 : 1);
 
-    const baseAngle = -Math.PI / 2;
+    const baseAngle = this.mode === 'versus' && player.team === 'B' ? Math.PI / 2 : -Math.PI / 2;
     const count =
       chargeTier === 3
         ? Math.max(spec.spread, 5)
@@ -418,6 +526,7 @@ export class GameEngine {
         id: uid(),
         ownerId: player.id,
         ownerSlot: player.slot,
+        team: player.team || 'A',
         color: chargeTier === 3 ? '#FFE600' : player.color.hex,
         x: player.x + Math.cos(angle) * 20,
         y: player.y + Math.sin(angle) * 20,
@@ -671,6 +780,79 @@ export class GameEngine {
       this.enemies.push(...this.pendingEnemies);
       this.pendingEnemies = [];
     }
+    this.bullets = surviving;
+  }
+
+  updateVersusBullets(dt, metrics, players) {
+    const playerById = new Map(players.map((p) => [p.id, p]));
+    const surviving = [];
+
+    for (const b of this.bullets) {
+      const prevX = b.x;
+      const prevY = b.y;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.ttl -= dt;
+
+      if (b.ttl <= 0 || b.x < -30 || b.x > metrics.worldW + 30 || b.y < -30 || b.y > metrics.worldH + 30) {
+        continue;
+      }
+
+      let consumed = false;
+      for (const target of players) {
+        if (target.team === b.team || target.respawnTimer > 0 || target.invulnTimer > 0) continue;
+        if (b.hitIds.has(target.id)) continue;
+
+        const hitR = 20 + b.radius;
+        if (distPointToSegmentSq(target.x, target.y, prevX, prevY, b.x, b.y) <= hitR * hitR) {
+          b.hitIds.add(target.id);
+          const shooter = playerById.get(b.ownerId);
+          target.hp -= b.damage;
+          if (shooter) shooter.damageDealt += Math.round(b.damage);
+
+          if (target.hp <= 0) {
+            target.hp = 0;
+            target.respawnTimer = 1.8;
+            if (target.team === 'A') {
+              this.teamAHp = Math.max(0, this.teamAHp - 100);
+            } else {
+              this.teamBHp = Math.max(0, this.teamBHp - 100);
+            }
+            if (shooter) {
+              shooter.kills += 1;
+              this.kills += 1;
+              this.score += 500;
+            }
+            this.pushEvent({
+              kind: 'enemy_kill',
+              x: target.x,
+              y: target.y,
+              color: target.color.hex,
+              points: 500,
+              assist: false,
+            });
+          } else {
+            this.pushEvent({
+              kind: b.charged ? 'crit_hit' : 'hit',
+              x: target.x,
+              y: target.y,
+              color: b.color,
+            });
+          }
+
+          b.pierce -= 1;
+          if (b.pierce <= 0) {
+            consumed = true;
+            break;
+          }
+        }
+      }
+
+      if (!consumed) {
+        surviving.push(b);
+      }
+    }
+
     this.bullets = surviving;
   }
 
@@ -947,6 +1129,7 @@ export class GameEngine {
 
     return {
       type: 'state',
+      mode: this.mode,
       state: this.state,
       t: Math.round(this.elapsedSec * 1000),
       wave: this.wave,
@@ -957,6 +1140,11 @@ export class GameEngine {
       bossesDefeated: this.bossesDefeated,
       teamHp: this.teamHp,
       teamMaxHp: this.teamMaxHp,
+      teamAHp: this.teamAHp,
+      teamAMaxHp: this.teamAMaxHp,
+      teamBHp: this.teamBHp,
+      teamBMaxHp: this.teamBMaxHp,
+      winnerTeam: this.winnerTeam,
       waveBannerTimer: Number(this.waveBannerTimer.toFixed(2)),
       enemiesLeft: this.waveEnemiesRemainingToSpawn + this.enemies.length,
       metrics,
@@ -974,14 +1162,18 @@ export class GameEngine {
         id: p.id,
         name: p.name,
         slot: p.slot,
+        team: p.team || 'A',
         shipId: p.shipId,
         color: p.color.hex,
         colorLight: p.color.light,
         x: Math.round(p.x * 10) / 10,
         y: Math.round(p.y * 10) / 10,
+        hp: Math.max(0, Math.round(p.hp)),
+        maxHp: p.maxHp,
         ammo: Math.round(p.ammo * 10) / 10,
         maxAmmo: p.maxAmmo,
         reloading: !!p.reloading,
+        respawnTimer: Number((p.respawnTimer || 0).toFixed(1)),
         chargePct: p.input.charging ? Number(Math.min(1, p.chargeTime / 1.6).toFixed(2)) : 0,
         invuln: p.invulnTimer > 0,
         kills: p.kills,

@@ -76,10 +76,14 @@
 
           <div class="surface">
             <div class="surface-header">
-              <h2 class="section-title">2. Tạo phòng Tổ Đội mới (Host)</h2>
+              <h2 class="section-title">2. Chọn chế độ &amp; Tạo phòng (Host)</h2>
+            </div>
+            <div class="segmented" style="margin-bottom: 12px">
+              <button type="button" id="createModeCoop" class="active">Tổ Đội Co-op</button>
+              <button type="button" id="createModeVersus">Đối Kháng PvP</button>
             </div>
             <p class="brand-sub" style="margin: 0 0 14px">
-              Tối đa 10 người cùng bay trên 1 chiến trường, chung quái để phối hợp bắn và yểm trợ nhau.
+              Co-op: tối đa 10 người cùng bắn quái. Đối Kháng: chia 2 phe Xanh vs Đỏ đấu trực tiếp trên 1 chiến trường.
             </p>
             <button type="button" id="createRoomBtn" class="btn btn-primary btn-block">
               TẠO PHÒNG TỔ ĐỘI (TỐI ĐA 10 MÁY)
@@ -128,6 +132,10 @@
             <div class="surface-header">
               <h2 class="section-title">Đội hình cùng chiến trường</h2>
               <span id="playerCountBadge" class="tier-tag">1 / 10 MÁY</span>
+            </div>
+            <div class="segmented" style="margin-bottom: 10px">
+              <button type="button" id="lobbyModeCoop" class="active">Tổ Đội Co-op</button>
+              <button type="button" id="lobbyModeVersus">Đối Kháng PvP</button>
             </div>
             <div id="formationBoard" class="formation-board"></div>
           </div>
@@ -187,7 +195,7 @@
         <div class="hud-group">
           <div class="hud-pill"><span id="hudWave">W1</span></div>
           <div class="hud-pill">
-            <span class="hud-label">LÕI</span>
+            <span id="hudCoreLabel" class="hud-label">LÕI</span>
             <div class="core-bar-wrap">
               <div id="coreBarFill" class="core-bar-fill" style="width: 100%"></div>
             </div>
@@ -210,7 +218,7 @@
     <!-- ==================== GAME OVER MODAL ==================== -->
     <div id="gameOverModal" class="overlay-modal hidden">
       <div class="modal-card">
-        <h2 class="modal-title">KẾT THÚC TRẬN ĐẤU</h2>
+        <h2 id="finalTitle" class="modal-title">KẾT THÚC TRẬN ĐẤU</h2>
         <div class="diff-grid" style="grid-template-columns: repeat(2, 1fr)">
           <div class="diff-stat">
             <div class="diff-stat-label">Wave đạt được</div>

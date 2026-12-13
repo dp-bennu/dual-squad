@@ -21,11 +21,12 @@ export class RoomManager {
     this.nextPlayerId = 1;
   }
 
-  createRoom({ hostName = 'Máy 1', shipId = 'square', ws = null } = {}) {
+  createRoom({ hostName = 'Máy 1', shipId = 'square', mode = 'coop', ws = null } = {}) {
     const code = generateRoomCode(this.rooms);
     const room = {
       code,
       layout: 'shared',
+      mode: mode === 'versus' ? 'versus' : 'coop',
       hostId: null,
       players: new Map(),
       engine: null,
@@ -73,6 +74,7 @@ export class RoomManager {
       id,
       name: cleanName,
       slot,
+      team: 'A',
       col: 0,
       row: 0,
       flipped: false,
@@ -93,6 +95,7 @@ export class RoomManager {
       fireTimer: 0,
       chargeTime: 0,
       reloading: false,
+      respawnTimer: 0,
       invulnTimer: 0,
       kills: 0,
       assistKills: 0,
@@ -175,6 +178,14 @@ export class RoomManager {
     }
   }
 
+  setMode(code, playerId, mode) {
+    const room = this.getRoom(code);
+    if (!room || room.hostId !== playerId || room.engine.state === 'playing') return;
+    room.mode = mode === 'versus' ? 'versus' : 'coop';
+    room.engine.assignSlotGeometry();
+    this.broadcastLobby(room);
+  }
+
   updatePlayerChoice(code, playerId, { shipId, name, ready, bot }) {
     const room = this.getRoom(code);
     if (!room) return;
@@ -193,11 +204,15 @@ export class RoomManager {
     const room = this.getRoom(code);
     if (!room) return { error: 'Phòng không tồn tại.' };
     if (room.hostId !== playerId) return { error: 'Chỉ chủ phòng mới có thể bắt đầu.' };
+    if (room.mode === 'versus' && room.engine.getActivePlayers().length < 2) {
+      return { error: 'Chế độ Đối Kháng cần ít nhất 2 máy trở lên.' };
+    }
 
     room.engine.startMatch();
     this.broadcast(room, {
       type: 'match_started',
       layout: room.layout,
+      mode: room.mode,
       metrics: room.engine.getLayoutMetrics(),
     });
     this.broadcastLobby(room);
@@ -243,6 +258,7 @@ export class RoomManager {
       code: room.code,
       state: room.engine.state,
       layout: room.layout,
+      mode: room.mode,
       hostId: room.hostId,
       maxPlayers: MAX_PLAYERS,
       metrics: room.engine.getLayoutMetrics(),
@@ -269,6 +285,7 @@ export class RoomManager {
         id: p.id,
         name: p.name,
         slot: p.slot,
+        team: p.team,
         col: p.col,
         row: p.row,
         flipped: p.flipped,

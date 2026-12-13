@@ -15,6 +15,8 @@ const el = {
 
   // Home controls
   playerNameInput: document.getElementById('playerNameInput'),
+  createModeCoop: document.getElementById('createModeCoop'),
+  createModeVersus: document.getElementById('createModeVersus'),
   createRoomBtn: document.getElementById('createRoomBtn'),
   joinCodeInput: document.getElementById('joinCodeInput'),
   joinRoomBtn: document.getElementById('joinRoomBtn'),
@@ -30,6 +32,8 @@ const el = {
   lanUrlDisplay: document.getElementById('lanUrlDisplay'),
   qrContainer: document.getElementById('qrContainer'),
   playerCountBadge: document.getElementById('playerCountBadge'),
+  lobbyModeCoop: document.getElementById('lobbyModeCoop'),
+  lobbyModeVersus: document.getElementById('lobbyModeVersus'),
   formationBoard: document.getElementById('formationBoard'),
   tierBadge: document.getElementById('tierBadge'),
   diffSummaryGrid: document.getElementById('diffSummaryGrid'),
@@ -47,6 +51,7 @@ const el = {
   hudWave: document.getElementById('hudWave'),
   hudScore: document.getElementById('hudScore'),
   hudTier: document.getElementById('hudTier'),
+  hudCoreLabel: document.getElementById('hudCoreLabel'),
   coreBarFill: document.getElementById('coreBarFill'),
   coreHpText: document.getElementById('coreHpText'),
   tiltCalibrateBtn: document.getElementById('tiltCalibrateBtn'),
@@ -54,6 +59,7 @@ const el = {
   gameCanvas: document.getElementById('gameCanvas'),
 
   // Game Over
+  finalTitle: document.getElementById('finalTitle'),
   finalWave: document.getElementById('finalWave'),
   finalScore: document.getElementById('finalScore'),
   finalAssistKills: document.getElementById('finalAssistKills'),
@@ -67,6 +73,7 @@ let ws = null;
 let myPlayerId = null;
 let currentRoomCode = null;
 let currentLobby = null;
+let selectedHomeMode = params.get('mode') === 'versus' ? 'versus' : 'coop';
 let lanBaseUrl = window.location.origin;
 let isReady = false;
 let gameOverShown = false;
@@ -271,6 +278,13 @@ function renderLobby(lobby) {
   el.roomCodeDisplay.textContent = lobby.code;
   el.playerCountBadge.textContent = `${lobby.players.length} / ${lobby.maxPlayers} MÁY`;
 
+  if (el.lobbyModeCoop && el.lobbyModeVersus) {
+    el.lobbyModeCoop.classList.toggle('active', lobby.mode !== 'versus');
+    el.lobbyModeVersus.classList.toggle('active', lobby.mode === 'versus');
+    el.lobbyModeCoop.disabled = !amHost;
+    el.lobbyModeVersus.disabled = !amHost;
+  }
+
   // Render squad roster sharing the same battlefield
   renderFormation(lobby);
 
@@ -378,11 +392,14 @@ function shipPreviewSvg(shipId, color) {
 }
 
 function renderFormation(lobby) {
+  const isVersus = lobby.mode === 'versus';
   const renderSlot = (p) => {
     const isMe = p.id === myPlayerId;
+    const teamTag = isVersus ? (p.team === 'B' ? 'PHE ĐỎ' : 'PHE XANH') : '';
+    const borderCol = isVersus ? (p.team === 'B' ? '#FF1E2D' : '#00F0FF') : p.color;
     return `
-      <div class="phone-slot ${isMe ? 'is-me' : ''}" style="border-color: ${p.color}">
-        <span class="slot-index">P${p.slot + 1}</span>
+      <div class="phone-slot ${isMe ? 'is-me' : ''}" style="border-color: ${borderCol}">
+        <span class="slot-index">P${p.slot + 1}${teamTag ? ` · ${teamTag}` : ''}</span>
         <span class="ship-sprite-preview" aria-hidden="true">${shipPreviewSvg(p.shipId, p.color)}</span>
         <span class="slot-name">${escapeHtml(p.name)}</span>
         <span class="slot-meta">${p.shipId.toUpperCase()}${p.isHost ? ' [HOST]' : ''}</span>
@@ -395,9 +412,22 @@ function renderFormation(lobby) {
 }
 
 function updateHud(st) {
+  if (st.mode === 'versus') {
+    el.hudWave.textContent = 'PVP';
+    el.hudScore.textContent = st.score.toLocaleString('vi-VN');
+    el.hudTier.textContent = `${st.players.length}P ĐỐI KHÁNG`;
+    if (el.hudCoreLabel) el.hudCoreLabel.textContent = 'XANH/ĐỎ';
+    const total = Math.max(1, st.teamAHp + st.teamBHp);
+    el.coreBarFill.style.width = `${Math.round((st.teamAHp / total) * 100)}%`;
+    el.coreBarFill.style.background = '#00F0FF';
+    el.coreHpText.textContent = `${st.teamAHp} - ${st.teamBHp}`;
+    return;
+  }
+
   el.hudWave.textContent = `W${st.wave}`;
   el.hudScore.textContent = st.score.toLocaleString('vi-VN');
   el.hudTier.textContent = `${st.difficulty.playerCount}P · ${st.difficulty.tierId.toUpperCase()}`;
+  if (el.hudCoreLabel) el.hudCoreLabel.textContent = 'LÕI';
 
   const hpPct = Math.max(0, Math.min(100, (st.teamHp / Math.max(1, st.teamMaxHp)) * 100));
   el.coreBarFill.style.width = `${hpPct}%`;
@@ -407,8 +437,18 @@ function updateHud(st) {
 }
 
 function showGameOver(st) {
-  el.finalWave.textContent = `Wave ${st.wave}`;
-  el.finalScore.textContent = st.score.toLocaleString('vi-VN');
+  if (st.mode === 'versus') {
+    if (el.finalTitle) {
+      el.finalTitle.textContent =
+        st.winnerTeam === 'B' ? 'PHE ĐỎ CHIẾN THẮNG!' : 'PHE XANH CHIẾN THẮNG!';
+    }
+    el.finalWave.textContent = 'ĐỐI KHÁNG PVP';
+    el.finalScore.textContent = `${st.teamAHp} - ${st.teamBHp}`;
+  } else {
+    if (el.finalTitle) el.finalTitle.textContent = 'KẾT THÚC TRẬN ĐẤU';
+    el.finalWave.textContent = `Wave ${st.wave}`;
+    el.finalScore.textContent = st.score.toLocaleString('vi-VN');
+  }
   el.finalAssistKills.textContent = String(st.assistKills ?? 0);
   el.finalSpyKills.textContent = String(st.spyKills);
 
@@ -419,9 +459,9 @@ function showGameOver(st) {
       <div class="score-row">
         <div class="score-row-left">
           <span class="slot-dot" style="width:12px;height:12px;background:${p.color}"></span>
-          <strong>#${p.slot + 1} ${escapeHtml(p.name)}</strong>
+          <strong>#${p.slot + 1} ${escapeHtml(p.name)}${st.mode === 'versus' ? ` (${p.team === 'B' ? 'ĐỎ' : 'XANH'})` : ''}</strong>
         </div>
-        <span>${p.kills} hạ · ${p.assistKills ?? 0} yểm trợ</span>
+        <span>${p.kills} hạ${st.mode === 'versus' ? '' : ` · ${p.assistKills ?? 0} yểm trợ`}</span>
       </div>`
     )
     .join('');
@@ -444,6 +484,21 @@ function escapeHtml(str) {
 
 // ==================== UI EVENT WIRING ====================
 
+el.createModeCoop?.addEventListener('click', () => {
+  selectedHomeMode = 'coop';
+  el.createModeCoop.classList.add('active');
+  el.createModeVersus.classList.remove('active');
+});
+
+el.createModeVersus?.addEventListener('click', () => {
+  selectedHomeMode = 'versus';
+  el.createModeVersus.classList.add('active');
+  el.createModeCoop.classList.remove('active');
+});
+
+el.lobbyModeCoop?.addEventListener('click', () => send({ type: 'set_mode', mode: 'coop' }));
+el.lobbyModeVersus?.addEventListener('click', () => send({ type: 'set_mode', mode: 'versus' }));
+
 el.createRoomBtn.addEventListener('click', () => {
   sound.unlock();
   showError(el.homeError, null);
@@ -451,7 +506,7 @@ el.createRoomBtn.addEventListener('click', () => {
   setInitProgress(33, '1/3 Đang kết nối máy chủ Wi-Fi...', true);
   connectWs(() => {
     setInitProgress(66, '2/3 Đang khởi tạo mã phòng...', true);
-    send({ type: 'create_room', name, shipId: 'square' });
+    send({ type: 'create_room', name, mode: selectedHomeMode, shipId: 'square' });
   });
 });
 

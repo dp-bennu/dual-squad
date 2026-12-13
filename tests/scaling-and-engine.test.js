@@ -441,4 +441,51 @@ test('Burst ammo limit triggers reload and longer hold fires stronger 3-tier spe
   engine.updatePlayer(p1, 1 / 60);
   assert.equal(engine.bullets.length, 5, 'Long hold (>=1.36s) fires Tier 3 5-bolt special salvo');
   assert.ok(engine.bullets.every((b) => b.charged && b.pierce >= 4 && b.splashRadius >= 78));
+
+  // Merged Fire+Charge: fires normal shots while charging, reserving CHARGE_AMMO_COST
+  engine.bullets = [];
+  p1.ammo = 6;
+  p1.reloading = false;
+  p1.fireTimer = 0;
+  p1.chargeTime = 0;
+  p1.input.firing = true;
+  p1.input.charging = true;
+  p1.input.releaseCharge = false;
+  engine.updatePlayer(p1, 1 / 60);
+  assert.equal(engine.bullets.length, 1, 'Merged Fire+Charge still fires normal shot while charging');
+  assert.ok(p1.ammo >= 2.2, 'Reserves enough ammo to release charged shot');
+});
+
+test('Versus PvP mode splits teams top/bottom, shoots across rift, and declares winner', () => {
+  const rm = new RoomManager();
+  const { room, player: p1 } = rm.createRoom({ hostName: 'P1', mode: 'versus', shipId: 'square' });
+  const { player: p2 } = rm.addPlayer(room.code, { name: 'P2', shipId: 'triangle' });
+
+  const started = rm.startMatch(room.code, p1.id);
+  assert.equal(started.ok, true);
+  const engine = room.engine;
+  assert.equal(engine.mode, 'versus');
+  assert.equal(p1.team, 'A');
+  assert.equal(p2.team, 'B');
+  assert.ok(p1.y > CELL_H / 2 && p2.y < CELL_H / 2, 'Teams spawn on opposite halves');
+
+  // P2 (Team B) fires downward toward P1 (Team A)
+  engine.bullets = [];
+  p2.fireTimer = 0;
+  p2.ammo = p2.maxAmmo;
+  engine.fireBullet(p2, { damage: 100, bulletSpeed: 700, fireCooldown: 0.2, spread: 1, pierce: 1, splashRadius: 0, chargeMult: 2 }, 0);
+  assert.ok(engine.bullets[0].vy > 0, 'Team B fires downward');
+
+  // Place bullet right on P1 to test KO & Team A HP deduction
+  p1.invulnTimer = 0;
+  p1.hp = 50;
+  engine.teamAHp = 100;
+  engine.bullets[0].x = p1.x;
+  engine.bullets[0].y = p1.y - 5;
+  engine.step(1 / 60);
+
+  assert.equal(p2.kills, 1, 'P2 scores KO');
+  assert.equal(engine.teamAHp, 0, 'Team A HP drops on KO');
+  assert.equal(engine.state, 'gameover');
+  assert.equal(engine.winnerTeam, 'B');
 });
