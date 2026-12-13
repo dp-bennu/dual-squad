@@ -51,7 +51,6 @@ const el = {
   coreHpText: document.getElementById('coreHpText'),
   tiltCalibrateBtn: document.getElementById('tiltCalibrateBtn'),
   muteToggleBtn: document.getElementById('muteToggleBtn'),
-  botToggleBtn: document.getElementById('botToggleBtn'),
   gameCanvas: document.getElementById('gameCanvas'),
 
   // Game Over
@@ -213,9 +212,8 @@ function connectWs(onOpenAction) {
         showError(el.homeError, null);
         showError(el.lobbyError, null);
         refreshQr(msg.code);
-        if (params.get('bot') === '1') {
+        if (isEmbedSim && params.get('bot') === '1') {
           input.setBot(true);
-          el.botToggleBtn?.classList.add('btn-accent');
         }
         return;
       }
@@ -521,13 +519,6 @@ el.muteToggleBtn.addEventListener('click', () => {
   sound.setMuted(!sound.muted);
   if (!sound.muted) sound.unlock();
   el.muteToggleBtn.textContent = sound.muted ? 'ÂM: TẮT' : 'ÂM: BẬT';
-});
-
-el.botToggleBtn.addEventListener('click', () => {
-  const next = !input.state.bot;
-  input.setBot(next);
-  el.botToggleBtn.textContent = next ? 'AUTO: BẬT' : 'AUTO';
-  el.botToggleBtn.classList.toggle('btn-accent', next);
 });
 
 window.addEventListener('resize', () => renderer.resize());
