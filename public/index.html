@@ -218,7 +218,7 @@
         <div class="hud-group">
           <div class="hud-pill"><span id="hudScore">0</span></div>
           <div class="hud-pill"><span id="hudTier" class="hud-label">1P</span></div>
-          <button type="button" id="tiltToggleBtn" class="btn btn-ghost btn-sm">NGHIÊNG</button>
+          <button type="button" id="tiltCalibrateBtn" class="btn btn-ghost btn-sm">CÂN BẰNG</button>
           <button type="button" id="botToggleBtn" class="btn btn-ghost btn-sm">AUTO</button>
           <button type="button" id="muteToggleBtn" class="btn btn-ghost btn-sm">ÂM</button>
         </div>
@@ -226,28 +226,6 @@
 
       <div class="canvas-wrap">
         <canvas id="gameCanvas"></canvas>
-      </div>
-
-      <div class="controls-bar">
-        <div class="aim-control">
-          <div class="aim-control-head">
-            <span>GÓC BẮN XUYÊN MÁY</span>
-            <span id="aimReadout">0° (THẲNG)</span>
-          </div>
-          <input
-            id="aimSlider"
-            class="aim-slider"
-            type="range"
-            min="-60"
-            max="60"
-            step="2"
-            value="0"
-          />
-        </div>
-        <div class="action-btn-group">
-          <button type="button" id="chargeBtn" class="fire-pad charge">TỤ LỰC</button>
-          <button type="button" id="fireBtn" class="fire-pad">BẮN</button>
-        </div>
       </div>
     </section>
 

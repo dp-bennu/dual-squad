@@ -374,7 +374,7 @@ export class GameEngine {
     }
 
     if (target) {
-      // Move horizontally inside own viewport toward target X
+      // Move horizontally inside own viewport toward target X and fire straight ahead (0°)
       const desiredWorldX = Math.max(
         player.viewX + 34,
         Math.min(player.viewX + CELL_W - 34, target.x)
@@ -383,21 +383,14 @@ export class GameEngine {
       if (player.flipped) desiredLocalX = 1 - desiredLocalX;
       player.input.targetX = desiredLocalX;
       player.input.targetY = 0.79;
-
-      // Aim diagonally if target is on another screen!
-      const dx = target.x - player.x;
-      const dy = target.y - player.y;
-      const forwardY = player.flipped ? dy : -dy;
-      const lateralX = player.flipped ? -dx : dx;
-      const rawAngle = Math.atan2(lateralX, Math.max(40, forwardY));
-      player.input.aimAngle = Math.max(-1.05, Math.min(1.05, rawAngle));
+      player.input.aimAngle = 0;
       player.input.firing = player.ammo >= 1;
       player.input.charging = false;
     } else {
       player.input.targetX = 0.5 + Math.sin(this.elapsedSec * 1.4 + player.slot) * 0.25;
       player.input.targetY = 0.8;
       player.input.aimAngle = 0;
-      player.input.firing = false;
+      player.input.firing = true;
     }
   }
 
@@ -427,9 +420,8 @@ export class GameEngine {
     const maxY = p.flipped ? p.viewY + CELL_H * 0.66 : p.viewY + CELL_H - 46;
     p.y = Math.max(minY, Math.min(maxY, p.y));
 
-    // Smooth aim angle
-    const clampedAim = Math.max(-1.12, Math.min(1.12, Number(p.input.aimAngle) || 0));
-    p.aimAngle = clampedAim;
+    // Fixed straight-ahead firing angle (0°)
+    p.aimAngle = 0;
 
     // Charging shot
     if (p.input.charging && p.ammo >= 1) {
@@ -568,7 +560,7 @@ export class GameEngine {
       y += dirY * 14;
     }
 
-    const crossDrift =
+    let crossDrift =
       metrics.cols > 1 && Math.random() < d.crossScreenChance
         ? (Math.random() < 0.5 ? -1 : 1) * (42 + Math.random() * 68) * d.speedMult
         : (Math.random() - 0.5) * 28;
@@ -594,7 +586,7 @@ export class GameEngine {
       scoreValue = 220;
       color = '#FF1E2D';
     } else if (kind === 'spy') {
-      // Pick an owner from a DIFFERENT lane/phone whenever possible so teammates MUST cross-fire!
+      // Pick an owner from a different screen; in strip mode drift across borders into owner's lane
       const otherLanePlayers = players.filter(
         (p) => p.col !== spawnCol || (metrics.layout === 'facing' && (dirY === 1 ? p.row === 0 : p.row === 1))
       );
@@ -607,6 +599,11 @@ export class GameEngine {
       baseSpeed = 70;
       radius = 21;
       scoreValue = 250;
+      if (metrics.layout === 'strip' && chosen.col !== spawnCol) {
+        const targetX = chosen.col * CELL_W + CELL_W / 2;
+        const travelSec = (CELL_H * 0.62) / (baseSpeed * d.speedMult);
+        crossDrift = Math.max(-220, Math.min(220, (targetX - x) / travelSec));
+      }
     }
 
     const maxHp = Math.round(baseHp * d.hpMult);

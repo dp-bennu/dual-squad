@@ -269,10 +269,12 @@ test('Audit regression fixes: charge fallback, odd facing spawn, deferred shards
   rm.startMatch(room.code, p1.id);
   const engine = room.engine;
 
-  // 1. NaN input guard
-  rm.handleInput(room.code, p1.id, { targetX: Number.NaN, targetY: Infinity, aimAngle: Number.NaN });
+  // 1. NaN input guard & locked 0-degree straight fire + default auto-fire
+  rm.handleInput(room.code, p1.id, { targetX: Number.NaN, targetY: Infinity, aimAngle: 0.9 });
   engine.step(1 / 60);
   assert.ok(Number.isFinite(p1.x) && Number.isFinite(p1.y), 'Player coords remain finite on NaN input');
+  assert.equal(p1.aimAngle, 0, 'Firing angle must remain locked at 0 degrees');
+  assert.ok(engine.bullets.length >= 1, 'Players auto-fire by default');
 
   // 2. Odd player count in facing layout (3 players): col=1 only has row=1 occupied, never dirY=-1
   engine.enemies = [];

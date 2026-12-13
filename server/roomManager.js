@@ -101,7 +101,7 @@ export class RoomManager {
         targetX: 0.5,
         targetY: 0.8,
         aimAngle: 0,
-        firing: false,
+        firing: true,
         charging: false,
         releaseCharge: false,
         bot: !!bot,

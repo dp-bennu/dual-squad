@@ -445,7 +445,6 @@ export class GameRenderer {
     ctx.translate(-me.col * CELL_W, -me.row * CELL_H);
 
     this.drawBoundaries(ctx, st);
-    this.drawAimGuide(ctx, me);
 
     // Player laser bolts (crisp arcade pixel plasma)
     for (const b of st.bullets) {

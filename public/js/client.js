@@ -54,14 +54,10 @@ const el = {
   hudTier: document.getElementById('hudTier'),
   coreBarFill: document.getElementById('coreBarFill'),
   coreHpText: document.getElementById('coreHpText'),
-  tiltToggleBtn: document.getElementById('tiltToggleBtn'),
+  tiltCalibrateBtn: document.getElementById('tiltCalibrateBtn'),
   muteToggleBtn: document.getElementById('muteToggleBtn'),
   botToggleBtn: document.getElementById('botToggleBtn'),
   gameCanvas: document.getElementById('gameCanvas'),
-  aimSlider: document.getElementById('aimSlider'),
-  aimReadout: document.getElementById('aimReadout'),
-  fireBtn: document.getElementById('fireBtn'),
-  chargeBtn: document.getElementById('chargeBtn'),
 
   // Game Over
   finalWave: document.getElementById('finalWave'),
@@ -91,12 +87,6 @@ if (isEmbedSim) {
 
 const renderer = new GameRenderer(el.gameCanvas, sound);
 const input = new InputController({
-  canvas: el.gameCanvas,
-  renderer,
-  aimSlider: el.aimSlider,
-  aimReadout: el.aimReadout,
-  fireBtn: el.fireBtn,
-  chargeBtn: el.chargeBtn,
   soundEngine: sound,
   onInput: (payload) => send(payload),
 });
@@ -128,6 +118,8 @@ function switchScreen(mode) {
     el.gameOverModal.classList.add('hidden');
     gameOverShown = false;
   } else {
+    input.enableTilt();
+    input.emit(true);
     requestAnimationFrame(() => renderer.resize());
   }
 }
@@ -541,11 +533,13 @@ el.toggleScalingTableBtn.addEventListener('click', () => {
 
 el.startMatchBtn.addEventListener('click', () => {
   sound.unlock();
+  input.enableTilt();
   send({ type: 'start_match' });
 });
 
 el.readyBtn.addEventListener('click', () => {
   sound.unlock();
+  input.enableTilt();
   isReady = !isReady;
   send({ type: 'update_choice', ready: isReady });
 });
@@ -559,6 +553,7 @@ el.leaveRoomBtn.addEventListener('click', () => {
 
 el.rematchBtn.addEventListener('click', () => {
   sound.unlock();
+  input.enableTilt();
   send({ type: 'start_match' });
 });
 
@@ -566,10 +561,15 @@ el.backToLobbyBtn.addEventListener('click', () => {
   send({ type: 'return_lobby' });
 });
 
-el.tiltToggleBtn.addEventListener('click', async () => {
-  const on = await input.toggleTilt();
-  el.tiltToggleBtn.textContent = on ? 'NGHIÊNG: BẬT' : 'NGHIÊNG';
-  el.tiltToggleBtn.classList.toggle('btn-accent', on);
+el.tiltCalibrateBtn.addEventListener('click', async () => {
+  sound.unlock();
+  const ok = await input.calibrate();
+  el.tiltCalibrateBtn.textContent = ok ? 'ĐÃ CÂN BẰNG' : 'CẦN QUYỀN';
+  el.tiltCalibrateBtn.classList.toggle('btn-accent', ok);
+  setTimeout(() => {
+    el.tiltCalibrateBtn.textContent = 'CÂN BẰNG';
+    el.tiltCalibrateBtn.classList.remove('btn-accent');
+  }, 1500);
 });
 
 el.muteToggleBtn.addEventListener('click', () => {
