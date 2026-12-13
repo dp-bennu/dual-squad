@@ -1,7 +1,7 @@
 // Unified realtime transport: uses native WebSocket on Wi-Fi LAN and falls back
 // automatically to HTTP JSON sync (/api/send + /api/poll) behind proxies that block WebSockets.
 
-const WS_CONNECT_TIMEOUT_MS = 1800;
+const WS_CONNECT_TIMEOUT_MS = 4500;
 const HTTP_POLL_INTERVAL_MS = 100;
 
 function randomClientId() {

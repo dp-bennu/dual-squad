@@ -396,3 +396,18 @@ test('HTTP fallback transport (/api/send, /api/poll, /api/disconnect) runs full 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('Empty lobby room survives grace period for QR joins and prunes after expiry', () => {
+  const rm = new RoomManager();
+  const { room, player: p1 } = rm.createRoom({ layout: 'strip', hostName: 'Host1' });
+  rm.removePlayer(room.code, p1.id);
+
+  assert.ok(rm.getRoom(room.code), 'Room stays alive during 30s grace window');
+  const joined = rm.addPlayer(room.code, { name: 'QRPhone' });
+  assert.ok(joined.player, 'Second phone can still join room during grace window');
+  assert.equal(room.hostId, joined.player.id, 'Joining player inherits Host cleanly');
+
+  rm.removePlayer(room.code, joined.player.id);
+  rm.pruneEmptyRooms(30_000, Date.now() + 31_000);
+  assert.equal(rm.getRoom(room.code), null, 'Expired empty room is pruned cleanly');
+});

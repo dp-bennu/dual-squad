@@ -133,16 +133,19 @@ function switchScreen(mode) {
 }
 
 async function fetchNetworkInfo() {
+  const isLocal = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
   try {
     const resp = await fetch('/api/network-info');
     if (!resp.ok) return;
     const info = await resp.json();
-    lanBaseUrl = info.lanUrl || window.location.origin;
+    lanBaseUrl = isLocal && info.lanUrl ? info.lanUrl : window.location.origin;
     if (el.lanHintText) {
-      el.lanHintText.textContent = `Địa chỉ Wi-Fi LAN: ${lanBaseUrl}`;
+      el.lanHintText.textContent = isLocal
+        ? `Địa chỉ Wi-Fi LAN: ${lanBaseUrl}`
+        : `Máy chủ Web: ${lanBaseUrl}`;
     }
   } catch {
-    // ignore
+    lanBaseUrl = window.location.origin;
   }
 }
 
@@ -592,18 +595,38 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 
+const copyRoomLinkBtn = document.getElementById('copyRoomLinkBtn');
+if (copyRoomLinkBtn) {
+  copyRoomLinkBtn.addEventListener('click', async () => {
+    if (!currentRoomCode) return;
+    const joinUrl = `${lanBaseUrl}/?room=${encodeURIComponent(currentRoomCode)}`;
+    try {
+      await navigator.clipboard.writeText(joinUrl);
+      copyRoomLinkBtn.textContent = 'ĐÃ SAO CHÉP LINK!';
+      setTimeout(() => {
+        copyRoomLinkBtn.textContent = 'SAO CHÉP LINK MỜI';
+      }, 2000);
+    } catch {
+      window.prompt('Sao chép link mời phòng:', joinUrl);
+    }
+  });
+}
+
 // Boot: fetch LAN address & support URL query auto-join (?room=XXXX&name=May2&bot=1)
 fetchNetworkInfo();
-const urlRoom = params.get('room');
+const rawUrlRoom = params.get('room');
+const urlRoom = rawUrlRoom ? rawUrlRoom.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 4) : '';
 const urlName = params.get('name');
 const urlShip = params.get('ship') || 'square';
 if (urlName) el.playerNameInput.value = urlName;
 if (urlRoom) {
-  el.joinCodeInput.value = urlRoom.toUpperCase();
+  el.joinCodeInput.value = urlRoom;
+  setInitProgress(35, `1/2 Đang kết nối máy chủ để vào phòng ${urlRoom}...`, true);
   connectWs(() => {
+    setInitProgress(75, `2/2 Đang tham gia phòng ${urlRoom}...`, true);
     send({
       type: 'join_room',
-      code: urlRoom.toUpperCase(),
+      code: urlRoom,
       name: urlName || '',
       shipId: urlShip,
       bot: params.get('bot') === '1',

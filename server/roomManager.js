@@ -109,7 +109,8 @@ export class RoomManager {
     };
 
     room.players.set(id, player);
-    if (!room.hostId) {
+    room.emptyAt = null;
+    if (!room.hostId || !room.players.has(room.hostId)) {
       room.hostId = id;
     }
 
@@ -144,7 +145,12 @@ export class RoomManager {
 
     const remaining = Array.from(room.players.values()).filter((p) => p.connected);
     if (remaining.length === 0) {
-      this.rooms.delete(room.code);
+      // Keep empty lobby alive briefly so Host phone flicker or Render reconnect doesn't break QR joins
+      room.hostId = null;
+      room.emptyAt = Date.now();
+      if (room.engine.state === 'playing') {
+        room.engine.state = 'lobby';
+      }
       return;
     }
 
@@ -158,6 +164,14 @@ export class RoomManager {
     }
 
     this.broadcastLobby(room);
+  }
+
+  pruneEmptyRooms(graceMs = 30_000, now = Date.now()) {
+    for (const [code, room] of this.rooms.entries()) {
+      if (room.emptyAt && now - room.emptyAt >= graceMs) {
+        this.rooms.delete(code);
+      }
+    }
   }
 
   setLayout(code, playerId, layout) {

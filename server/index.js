@@ -310,7 +310,8 @@ export function createAppServer({ port = PORT, host = HOST } = {}) {
       const addrs = getLanAddresses();
       const requestHost = req.headers.host || `localhost:${port}`;
       const primaryIp = addrs[0]?.address || null;
-      const protocol = req.headers['x-forwarded-proto'] || 'http';
+      const rawProto = String(req.headers['x-forwarded-proto'] || 'http');
+      const protocol = rawProto.split(',')[0].trim() || 'http';
       const isLocalhost = /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(requestHost);
       const lanUrl =
         isLocalhost && primaryIp ? `http://${primaryIp}:${port}` : `${protocol}://${requestHost}`;
@@ -341,8 +342,8 @@ export function createAppServer({ port = PORT, host = HOST } = {}) {
       try {
         const svg = await QRCode.toString(targetUrl, {
           type: 'svg',
-          margin: 1,
-          color: { dark: '#0F172A', light: '#FFFFFF' },
+          margin: 2,
+          color: { dark: '#000000', light: '#FFFFFF' },
         });
         res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
         res.end(svg);
@@ -410,18 +411,25 @@ export function createAppServer({ port = PORT, host = HOST } = {}) {
     });
   });
 
-  // 60 Hz authoritative fixed-timestep simulation loop + stale HTTP client cleanup
+  // 60 Hz authoritative fixed-timestep simulation loop + keepalive & reaper
   const TICK_MS = 1000 / 60;
   let reaperTick = 0;
   const interval = setInterval(() => {
     roomManager.tickAll(1 / 60);
     reaperTick += 1;
-    if (reaperTick % 120 === 0 && httpSessions.size > 0) {
+    if (reaperTick % 120 === 0) {
       const now = Date.now();
       for (const [cid, s] of httpSessions.entries()) {
         if (now - s.lastSeen > HTTP_CLIENT_TTL_MS) {
           closeHttpSession(cid);
         }
+      }
+      roomManager.pruneEmptyRooms(30_000, now);
+    }
+    // Send WebSocket ping every 20s so Render/cloud proxies never drop idle lobby connections
+    if (reaperTick % 1200 === 0) {
+      for (const client of wss.clients) {
+        if (client.readyState === 1) client.ping();
       }
     }
   }, TICK_MS);
